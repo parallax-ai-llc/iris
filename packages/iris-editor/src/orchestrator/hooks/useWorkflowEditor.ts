@@ -139,7 +139,11 @@ export function useWorkflowEditor(workflowId: string) {
         sourceHandle: edge.sourceHandle,
         targetHandle: edge.targetHandle,
       })),
-      { modelPricing: tokenCosts.modelPricing ?? {}, flatCosts: tokenCosts.costs },
+      {
+        modelPricing: tokenCosts.modelPricing ?? {},
+        flatCosts: tokenCosts.costs,
+        markupMultiplier: tokenCosts.markupMultiplier,
+      },
     );
   }, [nodes, edges, tokenCosts, nodeConfigs]);
 

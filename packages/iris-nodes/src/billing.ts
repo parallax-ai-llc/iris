@@ -80,6 +80,11 @@ export interface NodeBillingPrices {
   chatPricing?: Record<string, BillingChatPrice | undefined>;
   /** Rates for a chat model `chatPricing` does not list (core/llm default). */
   defaultChatPrice?: BillingChatPrice;
+  /**
+   * Markup on provider cost for this host. Omitted = `BILLING_MARKUP_MULTIPLIER`.
+   * The Parallax cloud sends its Iris markup (env `IRIS_MARGIN_PERCENT`).
+   */
+  markupMultiplier?: number;
 }
 
 /** Provider-reported LLM token usage of one node run. */
@@ -111,8 +116,11 @@ export interface NodeBillingParams {
 }
 
 /** Marked-up USD → tokens. */
-export function usdToBillingTokens(usd: number): number {
-  return Math.ceil(usd * BILLING_MARKUP_MULTIPLIER * BILLING_TOKENS_PER_USD);
+export function usdToBillingTokens(
+  usd: number,
+  markup: number = BILLING_MARKUP_MULTIPLIER
+): number {
+  return Math.ceil(usd * markup * BILLING_TOKENS_PER_USD);
 }
 
 /**
@@ -186,6 +194,7 @@ export function computeNodeBillingTokens(
   params: NodeBillingParams,
   prices: NodeBillingPrices
 ): number {
+  const markup = prices.markupMultiplier ?? BILLING_MARKUP_MULTIPLIER;
   if (params.llmUsage) {
     const catalogRate = findBillingChatPrice(
       prices.chatPricing,
@@ -197,11 +206,11 @@ export function computeNodeBillingTokens(
         ? undefined
         : prices.defaultChatPrice);
     const usd = rate ? llmUsageUsd(params.llmUsage, rate) : 0;
-    if (usd > 0) return usdToBillingTokens(usd);
+    if (usd > 0) return usdToBillingTokens(usd, markup);
   }
 
   if (params.usdCost !== undefined && params.usdCost > 0) {
-    return usdToBillingTokens(params.usdCost);
+    return usdToBillingTokens(params.usdCost, markup);
   }
 
   const price = priceFor(prices, params);
@@ -226,7 +235,7 @@ export function computeNodeBillingTokens(
       return prices.flatCosts[nodeType] ?? 0;
   }
 
-  return usdToBillingTokens(apiCost) * (params.multiplier ?? 1);
+  return usdToBillingTokens(apiCost, markup) * (params.multiplier ?? 1);
 }
 
 // ─── What each node is billed on ───────────────────────────────────────────
