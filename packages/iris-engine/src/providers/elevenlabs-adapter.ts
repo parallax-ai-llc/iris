@@ -1,6 +1,6 @@
 /**
  * Parallax Iris - ElevenLabs Provider Adapter
- * Supports: text-to-speech, speech-to-text (Scribe), text-to-sound-effect
+ * Supports: text-to-speech, speech-to-text (Scribe)
  */
 
 import { abortableFetch } from '../abort-scope.js';
@@ -19,37 +19,11 @@ import {
 } from './response-builder.js';
 import { mediaInputToBuffer } from './media-utils.js';
 
-/** Sound effect length limits of POST /v1/sound-generation (`duration_seconds`). */
-export const SOUND_EFFECT_MIN_SECONDS = 0.5;
-export const SOUND_EFFECT_MAX_SECONDS = 30;
-/** Pay-as-you-go API price: $0.12 per minute of sound effect. */
-const SOUND_EFFECT_COST_PER_SECOND = 0.12 / 60;
-export const DEFAULT_SOUND_EFFECT_MODEL = 'eleven_text_to_sound_v2';
-const SOUND_EFFECT_MODELS = new Set([
-  'eleven_text_to_sound_v2',
-  'eleven_text_to_sound_v3',
-]);
-
-/** Clamp a requested length into the API range; missing/invalid = 5 seconds. */
-export function clampSoundEffectSeconds(value: unknown): number {
-  const n = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(n)) return 5;
-  const clamped = Math.min(
-    SOUND_EFFECT_MAX_SECONDS,
-    Math.max(SOUND_EFFECT_MIN_SECONDS, n)
-  );
-  return Math.round(clamped * 10) / 10;
-}
-
 export class ElevenLabsAdapter extends BaseProviderAdapter {
   readonly name: ProviderName = 'elevenlabs';
   protected baseUrl = 'https://api.elevenlabs.io/v1';
 
-  readonly capabilities: AICapability[] = [
-    'text-to-speech',
-    'speech-to-text',
-    'text-to-sound-effect',
-  ];
+  readonly capabilities: AICapability[] = ['text-to-speech', 'speech-to-text'];
 
   readonly models: ModelInfo[] = [
     // Pay-as-you-go API rates per character, checked 2026-10-18 against
@@ -188,35 +162,6 @@ export class ElevenLabsAdapter extends BaseProviderAdapter {
         similarityBoost: 0.75,
       },
     },
-    // Sound Effects (POST /v1/sound-generation). $0.12 per minute of
-    // generated audio on the pay-as-you-go API, checked 2026-11-27 against
-    // https://elevenlabs.io/pricing/api. Length 0.5 to 30 seconds
-    // (https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert).
-    ...(['eleven_text_to_sound_v2', 'eleven_text_to_sound_v3'] as const).map(
-      (id): ModelInfo => ({
-        id,
-        name: id === 'eleven_text_to_sound_v3' ? 'Sound Effects v3' : 'Sound Effects v2',
-        provider: 'elevenlabs',
-        capabilities: ['text-to-sound-effect'],
-        inputTypes: ['text'],
-        outputTypes: ['audio'],
-        constraints: {
-          maxAudioDuration: SOUND_EFFECT_MAX_SECONDS,
-          supportedFormats: ['mp3'],
-        },
-        pricing: {
-          unit: 'second',
-          inputCost: 0,
-          outputCost: SOUND_EFFECT_COST_PER_SECOND,
-          currency: 'USD',
-        },
-        defaultParameters: {
-          duration: 5,
-          promptInfluence: 0.3,
-          loop: false,
-        },
-      })
-    ),
     // Scribe v2 replaces the deprecated scribe_v1 at $0.22 / hour of audio.
     {
       id: 'scribe_v2',
@@ -291,8 +236,6 @@ export class ElevenLabsAdapter extends BaseProviderAdapter {
           return this.textToSpeech(request, startTime);
         case 'speech-to-text':
           return this.speechToText(request, startTime);
-        case 'text-to-sound-effect':
-          return this.soundEffect(request, startTime);
         default:
           return ResponseBuilder.unsupportedCapability(
             request.capability,
@@ -374,88 +317,6 @@ export class ElevenLabsAdapter extends BaseProviderAdapter {
       ])
       .usage({ units: characterCount, estimatedCost: cost })
       .metadata(this.name, request.model, startTime)
-      .build();
-  }
-
-  /**
-   * POST /v1/sound-generation. The length is always sent (never left to the
-   * model) so the charge, which is per second, is known before the call.
-   */
-  private async soundEffect(
-    request: AIRequest,
-    startTime: number
-  ): Promise<AIResponse> {
-    const { prompt, parameters = {} } = request;
-    if (!prompt || prompt.trim().length === 0) {
-      return ResponseBuilder.missingInput(
-        'text',
-        'text-to-sound-effect',
-        this.name,
-        request.model,
-        startTime
-      );
-    }
-
-    const model = SOUND_EFFECT_MODELS.has(request.model)
-      ? request.model
-      : DEFAULT_SOUND_EFFECT_MODEL;
-    const durationSeconds = clampSoundEffectSeconds(parameters.duration);
-    const rawInfluence = Number(parameters.promptInfluence);
-    const promptInfluence = Number.isFinite(rawInfluence)
-      ? Math.min(1, Math.max(0, rawInfluence))
-      : 0.3;
-
-    const response = await abortableFetch(
-      `${this.baseUrl}/sound-generation?output_format=mp3_44100_128`,
-      {
-        method: 'POST',
-        headers: {
-          'xi-api-key': this.credentials!.apiKey!,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          text: prompt,
-          model_id: model,
-          duration_seconds: durationSeconds,
-          prompt_influence: promptInfluence,
-          loop: parameters.loop === true,
-        }),
-      }
-    );
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      const detail = errorData.detail;
-      const message =
-        (typeof detail === 'object' && !Array.isArray(detail) && detail?.message) ||
-        (Array.isArray(detail) && detail[0]?.msg) ||
-        JSON.stringify(errorData);
-      return ResponseBuilder.apiError(
-        this.name,
-        response.status,
-        message,
-        request.model,
-        startTime
-      );
-    }
-
-    const audioBuffer = await response.arrayBuffer();
-    const base64Audio = Buffer.from(audioBuffer).toString('base64');
-
-    return ResponseBuilder.success()
-      .outputs([
-        OutputBuilder.audio({
-          base64: base64Audio,
-          mimeType: 'audio/mpeg',
-          format: 'mp3',
-          duration: durationSeconds,
-        }),
-      ])
-      .usage({
-        units: durationSeconds,
-        estimatedCost: SOUND_EFFECT_COST_PER_SECOND * durationSeconds,
-      })
-      .metadata(this.name, model, startTime)
       .build();
   }
 

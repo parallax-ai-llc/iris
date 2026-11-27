@@ -49,13 +49,7 @@ export {
   resolveOrbitLoraDuration,
 } from './fal-orbit-lora.js';
 export { ReplicateAdapter } from './replicate-adapter.js';
-export {
-  ElevenLabsAdapter,
-  clampSoundEffectSeconds,
-  DEFAULT_SOUND_EFFECT_MODEL,
-  SOUND_EFFECT_MIN_SECONDS,
-  SOUND_EFFECT_MAX_SECONDS,
-} from './elevenlabs-adapter.js';
+export { ElevenLabsAdapter } from './elevenlabs-adapter.js';
 export { IdeogramAdapter } from './ideogram-adapter.js';
 export { RecraftAdapter } from './recraft-adapter.js';
 export { BflAdapter } from './bfl-adapter.js';
