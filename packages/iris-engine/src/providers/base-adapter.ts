@@ -162,6 +162,7 @@ export abstract class BaseProviderAdapter implements IProviderAdapter {
       case 'text-to-video':
       case 'text-to-text':
       case 'text-to-music':
+      case 'text-to-sound-effect':
         if (!request.prompt) {
           errors.push({
             field: 'prompt',
