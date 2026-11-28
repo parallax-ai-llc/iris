@@ -14,7 +14,6 @@ import {
   isAIEditorNodeType,
   resolveMotionControlBillingModel,
   resolveRequestedDurationSeconds,
-  resolveSoundEffectSeconds,
   toPositiveSeconds,
 } from 'iris-nodes';
 import type { NodeBillingPlan, NodeBillingParams } from 'iris-nodes';
@@ -558,21 +557,6 @@ export class NodeExecutor {
     const cameraAngle = this.pickConfigField<string>(config, 'cameraAngle');
     if (aspectRatio) configParams.aspectRatio = aspectRatio;
     if (duration) configParams.duration = duration;
-    // Sound effects: always send the billed length (empty = 5 s, clamped to
-    // 0.5 to 30), the prompt influence and the loop flag (ElevenLabs).
-    if (node.type === 'GEN_SOUND_EFFECT') {
-      configParams.duration = resolveSoundEffectSeconds(
-        this.pickConfigField(config, 'duration')
-      );
-      const promptInfluence = this.pickConfigField<number>(
-        config,
-        'promptInfluence'
-      );
-      if (promptInfluence !== undefined && promptInfluence !== null) {
-        configParams.promptInfluence = promptInfluence;
-      }
-      configParams.loop = this.pickConfigField<boolean>(config, 'loop') === true;
-    }
     if (cameraAngle) configParams.cameraAngle = cameraAngle;
     // Add text generation parameters (use !== undefined so 0 is preserved)
     const temperature = this.pickConfigField<number>(config, 'temperature');
@@ -4150,7 +4134,6 @@ export class NodeExecutor {
       GEN_TEXT_TO_SPEECH: 'text-to-speech',
       GEN_SPEECH_TO_TEXT: 'speech-to-text',
       GEN_TEXT_TO_MUSIC: 'text-to-music',
-      GEN_SOUND_EFFECT: 'text-to-sound-effect',
       GEN_TEXT_TO_TEXT: 'text-to-text',
       GEN_INPAINT: 'inpaint',
       GEN_OUTPAINT: 'outpaint',

@@ -44,7 +44,6 @@ export type IrisNodeType =
   | 'GEN_TEXT_TO_SPEECH'
   | 'GEN_SPEECH_TO_TEXT'
   | 'GEN_TEXT_TO_MUSIC'
-  | 'GEN_SOUND_EFFECT'
   | 'GEN_INPAINT'
   | 'GEN_OUTPAINT'
   | 'GEN_STYLE_TRANSFER'

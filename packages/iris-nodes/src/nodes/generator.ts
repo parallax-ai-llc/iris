@@ -529,59 +529,6 @@ export const GEN_TEXT_TO_MUSIC: NodeDefinition = {
   ],
 };
 
-/**
- * ElevenLabs Sound Effects (POST /v1/sound-generation). The engine always
- * sends a length (empty = 5 seconds, clamped to 0.5 to 30) because the charge
- * is per second and must be known before the call; billing uses the same
- * value (`resolveSoundEffectSeconds` in billing.ts).
- */
-export const GEN_SOUND_EFFECT: NodeDefinition = {
-  type: 'GEN_SOUND_EFFECT',
-  category: 'GENERATOR',
-  label: 'Sound Effect',
-  description: 'Generate a sound effect from a text description using ElevenLabs',
-  iconName: 'Volume2',
-  color: 'purple',
-  aiCapability: 'text-to-sound-effect',
-  inputs: [
-    { name: 'prompt', type: 'text', label: 'Sound Description', required: true },
-  ],
-  outputs: [
-    { name: 'audio', type: 'audio', label: 'Sound Effect' },
-  ],
-  configFields: [
-    { name: 'provider', label: 'Provider', type: 'provider' },
-    { name: 'model', label: 'Model', type: 'model' },
-    {
-      name: 'duration',
-      label: 'Duration (seconds)',
-      type: 'number',
-      min: 0.5,
-      max: 30,
-      step: 0.5,
-      placeholder: 'Auto (5)',
-      description: 'Length of the sound, 0.5 to 30 seconds. Empty uses 5 seconds.',
-    },
-    {
-      name: 'promptInfluence',
-      label: 'Prompt Influence',
-      type: 'slider',
-      min: 0,
-      max: 1,
-      step: 0.05,
-      defaultValue: 0.3,
-      description: 'Higher follows the description more literally',
-    },
-    {
-      name: 'loop',
-      label: 'Seamless Loop',
-      type: 'toggle',
-      defaultValue: false,
-      description: 'Make the sound loop without a gap',
-    },
-  ],
-};
-
 // ─── Phase 3: 미디어 생성 보강 ──────────────────────────────────────────────
 
 /**

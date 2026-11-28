@@ -253,50 +253,7 @@ export const IRIS_DEFAULT_NODE_MODELS: Record<
   ANALYZE_AUDIO: { provider: 'openai', model: 'gpt-4o-audio-preview' },
   ANALYZE_TEXT: { provider: 'openai', model: 'gpt-4o-mini' },
   ANALYZE_DOCUMENT: { provider: 'openai', model: 'gpt-4o' },
-  GEN_SOUND_EFFECT: { provider: 'elevenlabs', model: 'eleven_text_to_sound_v2' },
 };
-
-/** Length limits of ElevenLabs Sound Effects (`duration_seconds`). */
-const SOUND_EFFECT_MIN_SECONDS = 0.5;
-const SOUND_EFFECT_MAX_SECONDS = 30;
-/** ElevenLabs Sound Effects models; anything else runs (and bills) as v2. */
-export const SOUND_EFFECT_BILLING_MODELS = [
-  'eleven_text_to_sound_v2',
-  'eleven_text_to_sound_v3',
-] as const;
-
-/** The model GEN_SOUND_EFFECT runs: the configured one if known, else v2. */
-export function resolveSoundEffectModel(value: unknown): string {
-  const requested = typeof value === 'string' ? value.trim() : '';
-  return (SOUND_EFFECT_BILLING_MODELS as readonly string[]).includes(requested)
-    ? requested
-    : SOUND_EFFECT_BILLING_MODELS[0];
-}
-
-/** Length sent and billed when GEN_SOUND_EFFECT has no duration set. */
-const SOUND_EFFECT_DEFAULT_SECONDS = 5;
-
-/**
- * The length GEN_SOUND_EFFECT sends to ElevenLabs and is billed on: the
- * `duration` setting clamped to 0.5 to 30 (one decimal), or 5 seconds when
- * empty or invalid. Same rule as iris-engine `clampSoundEffectSeconds`, which
- * the standalone /audios generation prices on, so a workflow node and a
- * direct generation of the same length cost the same.
- */
-export function resolveSoundEffectSeconds(value: unknown): number {
-  const n =
-    typeof value === 'number'
-      ? value
-      : typeof value === 'string' && value.trim() !== ''
-        ? Number(value)
-        : NaN;
-  if (!Number.isFinite(n)) return SOUND_EFFECT_DEFAULT_SECONDS;
-  const clamped = Math.min(
-    SOUND_EFFECT_MAX_SECONDS,
-    Math.max(SOUND_EFFECT_MIN_SECONDS, n)
-  );
-  return Math.round(clamped * 10) / 10;
-}
 
 /** Default transcription model of GEN_VIDEO_SUBTITLE. */
 export const VIDEO_SUBTITLE_DEFAULT_MODEL = 'gpt-4o-mini-transcribe';
@@ -593,22 +550,6 @@ export function resolveNodeBillingPlan(
       multiplier: 1,
       durationSource: 'input',
       durationInputs: ['video'],
-      textFromPrompt: false,
-    };
-  }
-
-  // Sound effects: the catalog per-second price × the length the engine sends
-  // (resolveSoundEffectSeconds), known before the run.
-  if (nodeType === 'GEN_SOUND_EFFECT') {
-    return {
-      kind: 'metered',
-      billedNodeType: nodeType,
-      modelId: resolveSoundEffectModel(pickNodeConfigField(config, 'model')),
-      multiplier: 1,
-      durationSource: 'config',
-      durationSeconds: resolveSoundEffectSeconds(
-        pickNodeConfigField(config, 'duration')
-      ),
       textFromPrompt: false,
     };
   }

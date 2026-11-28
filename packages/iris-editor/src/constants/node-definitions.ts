@@ -80,7 +80,6 @@ import {
   MessagesSquare,
   TriangleAlert,
   KeyRound,
-  Volume2,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -126,8 +125,6 @@ const ICON_MAP: Record<string, LucideIcon> = {
   FileSpreadsheet, CodeXml, Rss, MessagesSquare,
   // Phase 4 — reliability & security
   TriangleAlert, KeyRound,
-  // Sound effects (ElevenLabs)
-  Volume2,
 };
 
 function withIcon(shared: SharedNodeDefinition): NodeDefinition {
@@ -349,12 +346,6 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
       { value: 'suno-v6-mini', label: 'Suno V6 Mini' },
     ],
   },
-  'text-to-sound-effect': {
-    elevenlabs: [
-      { value: 'eleven_text_to_sound_v2', label: 'Sound Effects v2' },
-      { value: 'eleven_text_to_sound_v3', label: 'Sound Effects v3' },
-    ],
-  },
 };
 
 export function getModelsForProvider(capability: string, provider: string): Array<{ value: string; label: string }> {
@@ -398,7 +389,6 @@ const ENABLED_NODE_TYPES: readonly string[] = [
   'GEN_SPEECH_TO_TEXT',
   'GEN_VIDEO_SUBTITLE',
   'GEN_TEXT_TO_MUSIC',
-  'GEN_SOUND_EFFECT',
   // Phase 3 — talking-head / lip sync
   'GEN_LIP_SYNC',
 
