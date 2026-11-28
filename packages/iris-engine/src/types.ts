@@ -174,6 +174,8 @@ export type AICapability =
   | 'text-to-speech'
   | 'speech-to-text'
   | 'text-to-music'
+  /** Short sound effects from a text description (ElevenLabs Sound Effects) */
+  | 'text-to-sound-effect'
   | 'image-upscale'
   | 'video-upscale'
   | 'inpaint'
