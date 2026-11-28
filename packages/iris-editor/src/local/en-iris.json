@@ -1800,6 +1800,7 @@
       "GEN_IMAGE_TO_VIDEO": "Image to Video",
       "GEN_TEXT_TO_SPEECH": "Text to Speech",
       "GEN_SPEECH_TO_TEXT": "Speech to Text",
+      "GEN_SOUND_EFFECT": "Sound Effect",
       "ANALYZE_IMAGE": "Image Analyzer",
       "ANALYZE_VIDEO": "Video Analyzer",
       "ANALYZE_TEXT": "Text Analyzer",
