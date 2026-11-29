@@ -240,6 +240,7 @@ export interface CronPreset {
   label: string;
   description: string;
   cron: string;
+  minPlan?: string;
 }
 export interface SchedulePresetsResponse {
   presets: CronPreset[];
