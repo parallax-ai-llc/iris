@@ -24,7 +24,6 @@ export function ScheduleNodeSettings({ workflowId }: { workflowId: string }) {
   const [scheduleInfo, setScheduleInfo] = useState<ScheduleInfo | null>(null);
   const [presets, setPresets] = useState<CronPreset[]>([]);
   const [timezones, setTimezones] = useState<string[]>(DEFAULT_TIMEZONES);
-  const [userPlan, setUserPlan] = useState<string>('Free');
   const [isLoading, setIsLoading] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
   const [showCustomCron, setShowCustomCron] = useState(false);
@@ -61,16 +60,11 @@ export function ScheduleNodeSettings({ workflowId }: { workflowId: string }) {
         if (result.timezones?.length) {
           setTimezones(result.timezones);
         }
-        if (result.userPlan) {
-          setUserPlan(result.userPlan);
-        }
       }
     } catch (error) {
       console.error('Failed to fetch presets:', error);
     }
   };
-
-  const isFreePlan = userPlan.toLowerCase() === 'free';
 
   const handleToggleEnabled = async () => {
     if (!scheduleInfo) return;
@@ -272,19 +266,7 @@ export function ScheduleNodeSettings({ workflowId }: { workflowId: string }) {
           {t('iris.schedule.quickSelect') || 'Quick Select'}
         </label>
 
-        {isFreePlan && (
-          <div className="text-center py-3">
-            <div className="text-[10px] text-amber-400 mb-2">
-              {t('iris.schedule.upgradeRequired') || 'Upgrade to Pro or Ultra for scheduled triggers'}
-            </div>
-            <div className="text-[10px] text-iris-text-4">
-              Pro: {t('iris.schedule.proMin') || 'Daily or longer'}<br />
-              Ultra: {t('iris.schedule.ultraMin') || 'Hourly or longer'}
-            </div>
-          </div>
-        )}
-
-        {!isFreePlan && presets.length > 0 && (
+        {presets.length > 0 && (
           <div className="grid grid-cols-2 gap-1.5">
             {presets.map((preset) => (
               <button
@@ -312,95 +294,80 @@ export function ScheduleNodeSettings({ workflowId }: { workflowId: string }) {
           </div>
         )}
 
-        {!isFreePlan && presets.length === 0 && (
+        {presets.length === 0 && (
           <div className="text-center py-2 text-[10px] text-iris-text-4">
             {t('iris.schedule.noPresets') || 'Loading presets...'}
           </div>
         )}
       </div>
 
-      {/* Custom Cron Toggle - Only for paid plans */}
-      {!isFreePlan && (
-        <div className="p-3 bg-iris-fg/5 rounded-lg border border-iris-fg/10">
-          <button
-            onClick={() => setShowCustomCron(!showCustomCron)}
-            className="w-full flex items-center justify-between text-iris-fg/70 hover:text-iris-fg transition-colors text-xs"
-          >
-            <span>{t('iris.schedule.customCron') || 'Custom Cron'}</span>
-            <ChevronDown
-              size={12}
-              className={cn('transition-transform', showCustomCron && 'rotate-180')}
-            />
-          </button>
+      {/* Custom Cron Toggle */}
+      <div className="p-3 bg-iris-fg/5 rounded-lg border border-iris-fg/10">
+        <button
+          onClick={() => setShowCustomCron(!showCustomCron)}
+          className="w-full flex items-center justify-between text-iris-fg/70 hover:text-iris-fg transition-colors text-xs"
+        >
+          <span>{t('iris.schedule.customCron') || 'Custom Cron'}</span>
+          <ChevronDown
+            size={12}
+            className={cn('transition-transform', showCustomCron && 'rotate-180')}
+          />
+        </button>
 
-          {showCustomCron && (
-            <div className="mt-3 space-y-2">
-              <div className="flex items-center gap-1">
-                <input
-                  type="text"
-                  value={customCron}
-                  onChange={(e) => setCustomCron(e.target.value)}
-                  placeholder="0 9 * * *"
-                  className="flex-1 bg-iris-fg/10 border border-iris-fg/10 rounded px-2 py-1.5 text-xs text-iris-fg font-mono focus:outline-none focus:border-iris-tint-400"
-                />
-                <button
-                  onClick={handlePreviewCron}
-                  className="px-2 py-1.5 bg-iris-fg/10 hover:bg-iris-fg/20 rounded text-iris-fg/70 text-[10px]"
-                >
-                  {t('iris.schedule.preview') || 'Preview'}
-                </button>
-              </div>
-
-              {previewRuns.length > 0 && (
-                <div className="bg-iris-fg/5 rounded p-2">
-                  <div className="text-[10px] text-iris-fg/50 mb-1">
-                    {t('iris.schedule.nextRuns') || 'Next runs'}:
-                  </div>
-                  <div className="space-y-0.5">
-                    {previewRuns.slice(0, 3).map((run, i) => (
-                      <div key={i} className="text-[10px] text-iris-fg/60">
-                        {formatDate(run)}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
+        {showCustomCron && (
+          <div className="mt-3 space-y-2">
+            <div className="flex items-center gap-1">
+              <input
+                type="text"
+                value={customCron}
+                onChange={(e) => setCustomCron(e.target.value)}
+                placeholder="0 9 * * *"
+                className="flex-1 bg-iris-fg/10 border border-iris-fg/10 rounded px-2 py-1.5 text-xs text-iris-fg font-mono focus:outline-none focus:border-iris-tint-400"
+              />
               <button
-                onClick={handleCustomCronSave}
-                disabled={isUpdating || !customCron.trim()}
-                className={cn(
-                  'w-full py-1.5 rounded text-xs font-medium transition-colors',
-                  customCron.trim()
-                    ? 'bg-iris-tint-400 hover:bg-iris-tint-300 text-white'
-                    : 'bg-iris-fg/10 text-iris-text-4 cursor-not-allowed'
-                )}
+                onClick={handlePreviewCron}
+                className="px-2 py-1.5 bg-iris-fg/10 hover:bg-iris-fg/20 rounded text-iris-fg/70 text-[10px]"
               >
-                {isUpdating
-                  ? (t('iris.schedule.saving') || 'Saving...')
-                  : (t('iris.schedule.save') || 'Save')}
+                {t('iris.schedule.preview') || 'Preview'}
               </button>
-
-              <div className="text-[10px] text-iris-text-4">
-                <p>{t('iris.schedule.cronFormat') || 'Format: min hour day month weekday'}</p>
-                <p className="mt-1">
-                  {userPlan.toLowerCase() === 'pro'
-                    ? (t('iris.schedule.proMinNote') || 'Pro: Min 1 day interval')
-                    : (t('iris.schedule.ultraMinNote') || 'Ultra: Min 1 hour interval')
-                  }
-                </p>
-              </div>
             </div>
-          )}
-        </div>
-      )}
 
-      {/* Plan info for paid users */}
-      {!isFreePlan && (
-        <div className="text-[9px] text-iris-text-4 text-center">
-          {t('iris.schedule.yourPlan') || 'Your plan'}: {userPlan}
-        </div>
-      )}
+            {previewRuns.length > 0 && (
+              <div className="bg-iris-fg/5 rounded p-2">
+                <div className="text-[10px] text-iris-fg/50 mb-1">
+                  {t('iris.schedule.nextRuns') || 'Next runs'}:
+                </div>
+                <div className="space-y-0.5">
+                  {previewRuns.slice(0, 3).map((run, i) => (
+                    <div key={i} className="text-[10px] text-iris-fg/60">
+                      {formatDate(run)}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <button
+              onClick={handleCustomCronSave}
+              disabled={isUpdating || !customCron.trim()}
+              className={cn(
+                'w-full py-1.5 rounded text-xs font-medium transition-colors',
+                customCron.trim()
+                  ? 'bg-iris-tint-400 hover:bg-iris-tint-300 text-white'
+                  : 'bg-iris-fg/10 text-iris-text-4 cursor-not-allowed'
+              )}
+            >
+              {isUpdating
+                ? (t('iris.schedule.saving') || 'Saving...')
+                : (t('iris.schedule.save') || 'Save')}
+            </button>
+
+            <div className="text-[10px] text-iris-text-4">
+              <p>{t('iris.schedule.cronFormat') || 'Format: min hour day month weekday'}</p>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
