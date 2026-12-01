@@ -15,6 +15,7 @@ export * from './execution-constants.js';
 export * from './branch-pruning.js';
 export * from './app-error.js';
 export * from './errors.js';
+export * from './generation-errors.js';
 export * from './graph-traverser.js';
 export * from './host-hooks.js';
 export * from './media-source.js';

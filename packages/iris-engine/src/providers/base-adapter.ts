@@ -20,6 +20,7 @@ import {
   ProviderApiError,
   ProviderRateLimitedError,
 } from '../errors.js';
+import { normalizeAIResponseError } from '../generation-errors.js';
 
 export interface IProviderAdapter {
   /** Provider name */
@@ -466,7 +467,7 @@ export abstract class BaseProviderAdapter implements IProviderAdapter {
   ): AIResponse {
     const isRateLimited = error instanceof ProviderRateLimitedError;
 
-    return {
+    const response: AIResponse = {
       success: false,
       outputs: [],
       usage: { estimatedCost: 0 },
@@ -481,6 +482,8 @@ export abstract class BaseProviderAdapter implements IProviderAdapter {
         model: request.model,
         duration: Date.now() - startTime,
       },
+      rawResponse: (error as { details?: unknown }).details,
     };
+    return normalizeAIResponseError(response);
   }
 }

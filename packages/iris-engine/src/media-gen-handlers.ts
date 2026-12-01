@@ -17,6 +17,7 @@ import type {
   AssetReference,
   UsageInfo,
 } from './types.js';
+import { generationErrorFromResponse } from './generation-errors.js';
 
 interface ExecutionContext {
   executionId: string;
@@ -92,7 +93,7 @@ export async function genLipSync(
   });
 
   if (!response.success) {
-    throw new Error(response.error?.message ?? 'Lip sync failed');
+    throw generationErrorFromResponse(response);
   }
 
   const outputs: Record<string, unknown> = {};
