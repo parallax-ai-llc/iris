@@ -333,10 +333,22 @@ export interface AIResponse {
 
   /** Error information */
   error?: {
+    /** Our classification code (`IRIS_GEN_*`) once normalised; see generation-errors.ts. */
     code: string;
+    /** User-facing English text once normalised (never the provider's own text). */
     message: string;
     retryable: boolean;
     retryAfter?: number; // seconds
+    /** Adapter / provider code before normalisation (operators only). */
+    providerCode?: string;
+    /** Provider's own text (operators only). */
+    providerMessage?: string;
+    /** Provider HTTP status, when there was one. */
+    providerStatus?: number;
+    /** What the classifier found, e.g. `finishReason=IMAGE_SAFETY` (operators only). */
+    reason?: string;
+    /** Internal cause behind a generic code, e.g. `provider_quota` (operators only). */
+    cause?: string;
   };
 
   /** Request metadata */
@@ -573,6 +585,14 @@ export interface NodeResult {
     requiredTokens?: number;
     /** Remaining tokens for INSUFFICIENT_TOKENS error */
     remainingTokens?: number;
+    /** Generation failures (`IRIS_GEN_*` code): whether a rerun can succeed. */
+    retryable?: boolean;
+    /** Generation failures: provider's own code / text / reason (operators only). */
+    providerCode?: string;
+    providerMessage?: string;
+    reason?: string;
+    cause?: string;
+    provider?: string;
   };
 }
 

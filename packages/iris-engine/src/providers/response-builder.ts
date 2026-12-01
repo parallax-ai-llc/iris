@@ -10,6 +10,7 @@ import {
   GeneratedOutput,
   ProviderName,
 } from '../types.js';
+import { normalizeAIResponseError } from '../generation-errors.js';
 
 // ============================================================
 // TYPES
@@ -55,6 +56,8 @@ export interface BuilderUsageInfo {
  */
 export class ResponseBuilder {
   private response: Partial<AIResponse> = {};
+  /** Provider HTTP status for error responses (read by the classifier). */
+  private providerStatus?: number;
 
   private constructor() {}
 
@@ -168,7 +171,19 @@ export class ResponseBuilder {
    * Build the final response
    */
   build(): AIResponse {
-    return this.response as AIResponse;
+    const response = this.response as AIResponse;
+    // Every failure leaves the adapter as one of our IRIS_GEN_* codes with our
+    // own text; the provider's code / text / reason move to operator fields.
+    if (!response.success && response.error) {
+      normalizeAIResponseError(response, { status: this.providerStatus });
+    }
+    return response;
+  }
+
+  /** Record the provider HTTP status of an error response. */
+  status(status: number): ResponseBuilder {
+    this.providerStatus = status;
+    return this;
   }
 
   // ============================================================
@@ -233,19 +248,22 @@ export class ResponseBuilder {
     status: number,
     errorMessage: string,
     model: string,
-    startTime: number
+    startTime: number,
+    rawResponse?: unknown
   ): AIResponse {
     const code = `${provider.toUpperCase()}_API_ERROR`;
     const isRetryable = status >= 500 || status === 429;
     const retryAfter = status === 429 ? 60 : undefined;
 
-    return ResponseBuilder.error(
+    const builder = ResponseBuilder.error(
       code,
       `${provider} API error: ${status} - ${errorMessage}`
     )
       .retryable(isRetryable, retryAfter)
-      .metadata(provider, model, startTime)
-      .build();
+      .status(status)
+      .metadata(provider, model, startTime);
+    if (rawResponse !== undefined) builder.rawResponse(rawResponse);
+    return builder.build();
   }
 
   /**
@@ -265,7 +283,9 @@ export class ResponseBuilder {
       .retryable(true)
       .metadata(provider, model, startTime);
 
-    if (rawResponse) {
+    // The raw body is what tells a safety block (finishReason, blockReason,
+    // NSFW flags, moderation status) apart from a genuinely empty answer.
+    if (rawResponse !== undefined) {
       builder.rawResponse(rawResponse);
     }
 
