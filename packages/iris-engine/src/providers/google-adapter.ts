@@ -1237,7 +1237,6 @@ Do NOT modify facial features or hairstyle.`;
       gcsUri?: string;
       mimeType?: string;
     }> = [];
-    let veoRaw: unknown = data;
 
     if (!data.done && data.name) {
       const pollResult = await this.pollOperationCompletion(
@@ -1257,7 +1256,6 @@ Do NOT modify facial features or hairstyle.`;
       }
 
       predictions = pollResult.predictions || [];
-      veoRaw = pollResult.raw;
     } else if (data.done) {
       predictions = data.response?.predictions || [];
     }
@@ -1273,8 +1271,7 @@ Do NOT modify facial features or hairstyle.`;
         'video',
         this.name,
         request.model,
-        startTime,
-        veoRaw
+        startTime
       );
     }
 
@@ -1388,7 +1385,6 @@ Do NOT modify facial features or hairstyle.`;
       gcsUri?: string;
       mimeType?: string;
     }> = [];
-    let veoRaw: unknown = data;
 
     if (!data.done && data.name) {
       const pollResult = await this.pollOperationCompletion(
@@ -1408,7 +1404,6 @@ Do NOT modify facial features or hairstyle.`;
       }
 
       predictions = pollResult.predictions || [];
-      veoRaw = pollResult.raw;
     } else if (data.done) {
       // Check for Veo generateVideoResponse format
       if (data.response?.generateVideoResponse?.generatedSamples) {
@@ -1437,8 +1432,7 @@ Do NOT modify facial features or hairstyle.`;
         'video',
         this.name,
         request.model,
-        startTime,
-        veoRaw
+        startTime
       );
     }
 
@@ -1537,8 +1531,6 @@ Do NOT modify facial features or hairstyle.`;
       mimeType?: string;
     }>;
     error?: { code: number; message: string };
-    /** Operation response body (keeps raiMediaFilteredCount / Reasons). */
-    raw?: unknown;
   }> {
     const startTime = Date.now();
     const parts = operationName.split('/');
@@ -1649,7 +1641,7 @@ Do NOT modify facial features or hairstyle.`;
           }
         }
 
-        return { done: true, predictions, raw: data.response };
+        return { done: true, predictions };
       }
 
       await abortableSleep(pollIntervalMs);

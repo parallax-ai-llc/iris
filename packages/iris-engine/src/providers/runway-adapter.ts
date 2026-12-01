@@ -177,7 +177,6 @@ export class RunwayAdapter extends BaseProviderAdapter {
             status: string;
             output?: string[];
             failure?: string;
-            failureCode?: string;
           }>(`/tasks/${taskResponse.id}`, {
             headers: { 'X-Runway-Version': '2024-11-06' },
           });
@@ -188,12 +187,7 @@ export class RunwayAdapter extends BaseProviderAdapter {
             console.error('[Runway] Task failed:', status.failure);
             return {
               completed: true,
-              // failureCode (e.g. SAFETY.INPUT.TEXT) is what tells a policy
-              // block apart; keep it in the text the classifier reads.
-              error:
-                [status.failureCode, status.failure]
-                  .filter(Boolean)
-                  .join(': ') || 'Video generation failed',
+              error: status.failure || 'Video generation failed',
             };
           }
           return { completed: false };

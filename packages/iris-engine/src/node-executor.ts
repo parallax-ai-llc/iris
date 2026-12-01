@@ -35,10 +35,6 @@ import type {
 } from './node-host.js';
 import { requireStoredOutput } from './node-host.js';
 import { safeHttpFetch } from './safe-http.js';
-import {
-  GenerationError,
-  generationErrorFromResponse,
-} from './generation-errors.js';
 import { evaluateCondition as evaluateSafeCondition } from './safe-expression.js';
 import { StorePublicBlockedError } from './public-store.js';
 import {
@@ -271,28 +267,6 @@ export class NodeExecutor {
         duration: Date.now() - startTime,
       };
     } catch (error) {
-      // Provider failures carry our IRIS_GEN_* code and generic text; the
-      // provider's own code / text stay on operator-only fields.
-      if (error instanceof GenerationError) {
-        return {
-          nodeId: node.nodeId,
-          status: 'failed',
-          outputs: {},
-          assets: [],
-          duration: Date.now() - startTime,
-          error: {
-            message: error.message,
-            code: error.code,
-            stack: error.stack,
-            retryable: error.retryable,
-            providerCode: error.providerCode,
-            providerMessage: error.providerMessage,
-            reason: error.reason,
-            cause: error.cause,
-            provider: error.provider,
-          },
-        };
-      }
       return {
         nodeId: node.nodeId,
         status: 'failed',
@@ -744,7 +718,7 @@ export class NodeExecutor {
     const response = await adapter.execute(request);
 
     if (!response.success) {
-      throw generationErrorFromResponse(response);
+      throw new Error(response.error?.message ?? 'Generation failed');
     }
 
     // Process outputs
@@ -1185,7 +1159,7 @@ export class NodeExecutor {
         const aiResponse = await adapter.execute(aiRequest);
 
         if (!aiResponse.success) {
-          throw generationErrorFromResponse(aiResponse);
+          throw new Error(aiResponse.error?.message || 'AI execution failed');
         }
 
         // Map AI outputs to node outputs using unified storage
@@ -1270,7 +1244,7 @@ export class NodeExecutor {
 
         const relightResponse = await relightAdapter.execute(aiRequest);
         if (!relightResponse.success)
-          throw generationErrorFromResponse(relightResponse);
+          throw new Error(relightResponse.error?.message || 'Relight failed');
 
         for (const output of relightResponse.outputs) {
           if (output.type === 'image') {
@@ -1373,7 +1347,7 @@ export class NodeExecutor {
         const aiResponse = await adapter.execute(aiRequest);
 
         if (!aiResponse.success) {
-          throw generationErrorFromResponse(aiResponse);
+          throw new Error(aiResponse.error?.message || 'Video editing failed');
         }
 
         // Map AI outputs to node outputs using unified storage
@@ -1473,11 +1447,8 @@ export class NodeExecutor {
         let aiResponse = await adapter.execute(aiRequest);
 
         // Auto-retry with 'video' orientation if duration error occurs in auto mode
-        // The provider's own text (error.message is our generic text).
-        const providerText =
-          aiResponse.error?.providerMessage ?? aiResponse.error?.message;
-        if (isAutoMode && !aiResponse.success && providerText) {
-          const errorMessage = providerText.toLowerCase();
+        if (isAutoMode && !aiResponse.success && aiResponse.error?.message) {
+          const errorMessage = aiResponse.error.message.toLowerCase();
           // Check for duration-related errors (e.g., "video duration must not exceed 10 seconds")
           if (
             errorMessage.includes('duration') &&
@@ -1495,7 +1466,7 @@ export class NodeExecutor {
         }
 
         if (!aiResponse.success) {
-          throw generationErrorFromResponse(aiResponse);
+          throw new Error(aiResponse.error?.message || 'Motion control failed');
         }
 
         // Map AI outputs to node outputs

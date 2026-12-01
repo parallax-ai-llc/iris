@@ -162,15 +162,9 @@ export async function buildServer(
     async (req, reply) => {
       const result = await generateAsset(req.body ?? {});
       if (result.status !== 'completed') {
-        // Local host = the user runs it with their own keys, so they are the
-        // operator: the provider's own text / reason rides along for
-        // debugging next to our short text and IRIS_GEN_* code.
         return reply.code(400).send({
           error: result.error?.message ?? 'Generation failed',
           code: result.error?.code,
-          retryable: result.error?.retryable,
-          providerMessage: result.error?.providerMessage,
-          reason: result.error?.reason,
         });
       }
       const assetId = result.assets[0]?.id;

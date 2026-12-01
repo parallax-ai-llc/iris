@@ -436,31 +436,15 @@ export class FalAdapter extends BaseProviderAdapter {
 
       const data = (await response.json()) as {
         images: Array<{ url: string; width: number; height: number }>;
-        has_nsfw_concepts?: boolean[];
       };
 
-      // With the safety checker on, fal returns a black placeholder for each
-      // flagged image and marks it in has_nsfw_concepts. Drop those; if none
-      // is left the raw body classifies as a content-policy block.
-      const outputs = (data.images || [])
-        .filter((_img, index) => data.has_nsfw_concepts?.[index] !== true)
-        .map(img =>
-          OutputBuilder.image({
-            url: img.url,
-            width: img.width,
-            height: img.height,
-          })
-        );
-
-      if (outputs.length === 0) {
-        return ResponseBuilder.emptyResponse(
-          'image',
-          this.name,
-          request.model,
-          startTime,
-          data
-        );
-      }
+      const outputs = (data.images || []).map(img =>
+        OutputBuilder.image({
+          url: img.url,
+          width: img.width,
+          height: img.height,
+        })
+      );
 
       const modelInfo = this.getModelInfo(model);
       const cost = CostCalculator.forImages(
@@ -538,31 +522,15 @@ export class FalAdapter extends BaseProviderAdapter {
 
       const data = (await response.json()) as {
         images: Array<{ url: string; width: number; height: number }>;
-        has_nsfw_concepts?: boolean[];
       };
 
-      // With the safety checker on, fal returns a black placeholder for each
-      // flagged image and marks it in has_nsfw_concepts. Drop those; if none
-      // is left the raw body classifies as a content-policy block.
-      const outputs = (data.images || [])
-        .filter((_img, index) => data.has_nsfw_concepts?.[index] !== true)
-        .map(img =>
-          OutputBuilder.image({
-            url: img.url,
-            width: img.width,
-            height: img.height,
-          })
-        );
-
-      if (outputs.length === 0) {
-        return ResponseBuilder.emptyResponse(
-          'image',
-          this.name,
-          request.model,
-          startTime,
-          data
-        );
-      }
+      const outputs = (data.images || []).map(img =>
+        OutputBuilder.image({
+          url: img.url,
+          width: img.width,
+          height: img.height,
+        })
+      );
 
       const modelInfo = this.getModelInfo(model);
       const cost = CostCalculator.forImages(
