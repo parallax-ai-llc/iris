@@ -12,7 +12,7 @@
  *    pages.
  *  - **`jina`** — `https://r.jina.ai/<url>`. Free tier (anonymous calls);
  *    BYO `JINA_API_KEY` for higher rate limits. Handles JS-rendered pages.
- *  - **`firecrawl`** — `https://api.firecrawl.dev/v1/scrape`. Best for
+ *  - **`firecrawl`** — `https://api.firecrawl.dev/v2/scrape`. Best for
  *    sites that need waitForSelector / anti-bot bypass. Requires
  *    `FIRECRAWL_API_KEY`.
  *
@@ -22,7 +22,7 @@
  *   jina        → $0.0003 (anonymous tier; users without a key still pay
  *                 nothing but we bill the standard rate to discourage
  *                 unbounded scraping)
- *   firecrawl   → $0.0015 (matches their entry pricing for /scrape v1)
+ *   firecrawl   → $0.0015 (matches their entry pricing for /scrape)
  */
 
 import { abortableFetch } from '../abort-scope.js';
@@ -174,7 +174,7 @@ async function scrapeWithJina(
   };
 }
 
-// ─── firecrawl /v1/scrape ─────────────────────────────────────────────────
+// ─── firecrawl /v2/scrape ─────────────────────────────────────────────────
 async function scrapeWithFirecrawl(
   input: WebScraperInput
 ): Promise<WebScraperOutput> {
@@ -186,13 +186,17 @@ async function scrapeWithFirecrawl(
 
   const body: Record<string, unknown> = {
     url: input.url,
-    formats: input.includeRawHtml ? ['markdown', 'html'] : ['markdown'],
+    formats: input.includeRawHtml
+      ? [{ type: 'markdown' }, { type: 'html' }]
+      : [{ type: 'markdown' }],
   };
+  // v2 `waitFor` is milliseconds only; waiting for a CSS selector is a
+  // `wait` action.
   if (input.waitForSelector) {
-    body.waitFor = input.waitForSelector;
+    body.actions = [{ type: 'wait', selector: input.waitForSelector }];
   }
 
-  const response = await abortableFetch('https://api.firecrawl.dev/v1/scrape', {
+  const response = await abortableFetch('https://api.firecrawl.dev/v2/scrape', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,

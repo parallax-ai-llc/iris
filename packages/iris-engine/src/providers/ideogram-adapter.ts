@@ -302,29 +302,34 @@ export class IdeogramAdapter extends BaseProviderAdapter {
         ? Math.round((1 - (parameters.strength as number)) * 100)
         : 50;
 
-    const imageRequest: Record<string, unknown> = {
+    // Ideogram 3.0 remix takes plain multipart fields with `WxH` aspect ratios.
+    // The legacy `/remix` (image_request JSON) only knows V_2 models and
+    // `ASPECT_1_1`-style values, and rejected every request we sent with 400.
+    const fields: Record<string, string> = {
       prompt: prompt || 'Remix this image',
       rendering_speed: renderingSpeed,
       aspect_ratio: aspectRatio,
-      magic_prompt: parameters.magicPrompt || 'AUTO',
-      num_images: parameters.numOutputs || 1,
-      image_weight: imageWeight, // 0-100, higher = more like original
+      magic_prompt: String(parameters.magicPrompt || 'AUTO'),
+      num_images: String(parameters.numOutputs || 1),
+      image_weight: String(imageWeight), // 0-100, higher = more like original
     };
 
-    if (negativePrompt) imageRequest.negative_prompt = negativePrompt;
-    if (parameters.seed !== undefined) imageRequest.seed = parameters.seed;
-    if (parameters.styleType) imageRequest.style_type = parameters.styleType;
+    if (negativePrompt) fields.negative_prompt = negativePrompt;
+    if (parameters.seed !== undefined) fields.seed = String(parameters.seed);
+    if (parameters.styleType) fields.style_type = String(parameters.styleType);
 
     const formData = new FormData();
-    formData.append('image_request', JSON.stringify(imageRequest));
+    for (const [key, value] of Object.entries(fields)) {
+      formData.append(key, value);
+    }
 
     const blob = new Blob([imageBuffer as unknown as BlobPart], {
       type: mimeType,
     });
     const extension = mimeType.split('/')[1] || 'png';
-    formData.append('image_file', blob, `image.${extension}`);
+    formData.append('image', blob, `image.${extension}`);
 
-    const response = await abortableFetch(`${this.baseUrl}/remix`, {
+    const response = await abortableFetch(`${this.baseUrl}/v1/ideogram-v3/remix`, {
       method: 'POST',
       headers: { 'Api-Key': this.credentials!.apiKey! },
       body: formData,
