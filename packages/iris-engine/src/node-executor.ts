@@ -66,6 +66,7 @@ import {
   mapKlingModelToReplicate,
   validateKlingModelForTextToVideo,
 } from './node-executor-config.js';
+import { routesSeedanceToBytePlus } from './providers/byteplus-models.js';
 
 /**
  * Node type → category mapping, derived from the canonical iris-nodes catalog.
@@ -537,6 +538,15 @@ export class NodeExecutor {
 
     if (effectiveProviderName === 'kling' && isKlingModelOnFal(modelId)) {
       effectiveProviderName = 'fal';
+    } else if (
+      effectiveProviderName === 'fal' &&
+      routesSeedanceToBytePlus(modelId, {
+        // Workflow video nodes never send reference videos.
+        hasVideoReference: false,
+        hasBytePlusKey: Boolean(getApiKeyForProvider('byteplus')),
+      })
+    ) {
+      effectiveProviderName = 'byteplus';
     } else if (effectiveProviderName === 'kling') {
       effectiveProviderName = 'replicate';
 

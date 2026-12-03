@@ -41,6 +41,7 @@ export const API_KEY_ENV_MAPPING: Record<string, string> = {
   // Image Generation Providers
   stability: 'STABILITY_API_KEY',
   fal: 'PIKA_API_KEY', // Fal.ai/Pika uses same API key
+  byteplus: 'BYTEPLUS_API_KEY', // BytePlus ModelArk (Seedance)
   replicate: 'REPLICATE_API_KEY',
   ideogram: 'IDEOGRAM_API_KEY',
   recraft: 'RECRAFT_API_KEY',

@@ -14,6 +14,7 @@ import { GoogleAdapter } from './google-adapter.js';
 import { KlingAdapter } from './kling-adapter.js';
 import { LumaAdapter } from './luma-adapter.js';
 import { FalAdapter } from './fal-adapter.js';
+import { BytePlusAdapter } from './byteplus-adapter.js';
 import { ReplicateAdapter } from './replicate-adapter.js';
 import { ElevenLabsAdapter } from './elevenlabs-adapter.js';
 import { IdeogramAdapter } from './ideogram-adapter.js';
@@ -37,6 +38,11 @@ export { GoogleAdapter } from './google-adapter.js';
 export { KlingAdapter } from './kling-adapter.js';
 export { LumaAdapter } from './luma-adapter.js';
 export { FalAdapter } from './fal-adapter.js';
+export { BytePlusAdapter } from './byteplus-adapter.js';
+export {
+  BYTEPLUS_SEEDANCE_MODELS,
+  routesSeedanceToBytePlus,
+} from './byteplus-models.js';
 export {
   FAL_ORBIT_LORA_MODEL_ID,
   FAL_ORBIT_LORA_ENDPOINT,
@@ -129,6 +135,7 @@ adapterRegistry.set('runway', () => new RunwayAdapter());
 adapterRegistry.set('kling', () => new KlingAdapter());
 adapterRegistry.set('luma', () => new LumaAdapter());
 adapterRegistry.set('fal', () => new FalAdapter());
+adapterRegistry.set('byteplus', () => new BytePlusAdapter());
 adapterRegistry.set('replicate', () => new ReplicateAdapter());
 adapterRegistry.set('elevenlabs', () => new ElevenLabsAdapter());
 adapterRegistry.set('ideogram', () => new IdeogramAdapter());

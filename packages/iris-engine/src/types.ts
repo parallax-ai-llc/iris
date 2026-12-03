@@ -219,6 +219,7 @@ export type ProviderName =
   | 'heygen'
   | 'deepgram'
   | 'fal'
+  | 'byteplus'
   | 'ideogram'
   | 'recraft'
   | 'bfl'
