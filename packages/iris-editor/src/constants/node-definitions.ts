@@ -274,7 +274,8 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
     ],
   },
   'text-to-video': {
-    // Kling runs through Replicate (see mapKlingModelToReplicate).
+    // Kling runs through Replicate (see mapKlingModelToReplicate), Kling 3.0
+    // through fal (KLING_FAL_MODELS).
     kling: [
       { value: 'kling-3.0', label: 'Kling 3.0' },
       { value: 'kling-2.6', label: 'Kling 2.6' },

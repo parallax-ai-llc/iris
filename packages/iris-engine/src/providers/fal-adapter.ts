@@ -41,6 +41,14 @@ const FAL_MAX_VIDEO_REFERENCES = 50;
 /** Catalog/model id for Wan 3.0 (fal alibaba/wan-3.0/*). */
 const WAN_3_MODEL_ID = 'wan-3.0';
 
+/** Catalog/model id for Kling 3.0 (fal fal-ai/kling-video/v3/standard/*). */
+const KLING_3_MODEL_ID = 'kling-3.0';
+/** Kling 3.0 durations fal accepts (string enum "3".."15"). */
+const KLING_3_MIN_SECONDS = 3;
+const KLING_3_MAX_SECONDS = 15;
+/** Aspect ratios fal's Kling 3.0 text-to-video accepts. */
+const KLING_3_ASPECT_RATIOS = ['16:9', '9:16', '1:1'];
+
 /**
  * fal FLUX endpoints take `image_size` as a preset name (square_hd,
  * landscape_16_9, …), not a ratio. Nodes store ratios like '16:9', which fal
@@ -211,6 +219,33 @@ export class FalAdapter extends BaseProviderAdapter {
       },
       defaultParameters: {
         duration: 3,
+      },
+    },
+    // Kling 3.0 Standard via fal.ai: $0.084/s without audio, $0.126/s with
+    // audio (fal.ai/models/fal-ai/kling-video/v3/standard/text-to-video,
+    // checked 2026-12-03). fal defaults generate_audio to true, so
+    // buildVideoInput always sends false to stay on the no-audio rate.
+    {
+      id: KLING_3_MODEL_ID,
+      name: 'Kling 3.0',
+      provider: 'fal',
+      capabilities: ['text-to-video', 'image-to-video'],
+      inputTypes: ['text', 'image'],
+      outputTypes: ['video'],
+      constraints: {
+        maxVideoDuration: KLING_3_MAX_SECONDS,
+        supportedDurations: [5, 10, 15],
+        supportedFormats: ['mp4'],
+        supportedAspectRatios: KLING_3_ASPECT_RATIOS,
+      },
+      pricing: {
+        unit: 'second',
+        inputCost: 0,
+        outputCost: 0.084,
+        currency: 'USD',
+      },
+      defaultParameters: {
+        duration: 5,
       },
     },
     // Wan 3.0 (Alibaba) via fal.ai: $0.05/s 480p, $0.10/s 720p, $0.20/s
@@ -1046,6 +1081,10 @@ export class FalAdapter extends BaseProviderAdapter {
         : 'bytedance/seedance-2.0/fast/text-to-video';
     }
 
+    if (model === KLING_3_MODEL_ID) {
+      return `fal-ai/kling-video/v3/standard/${mode}`;
+    }
+
     // Wan 3.0 lives under fal's alibaba/ namespace, not fal-ai/.
     if (model === WAN_3_MODEL_ID) {
       return isImageToVideo
@@ -1099,6 +1138,31 @@ export class FalAdapter extends BaseProviderAdapter {
         input.audio = parameters.generateAudio;
       }
       if (parameters.seed !== undefined) input.seed = parameters.seed;
+      return input;
+    }
+
+    // Kling 3.0 names its frames start_image_url / end_image_url, takes the
+    // duration as a string "3".."15" and only accepts aspect_ratio on
+    // text-to-video. Audio is always off so the catalog's no-audio rate
+    // covers the call (fal.ai/models/fal-ai/kling-video/v3/standard/*/api,
+    // checked 2026-12-03).
+    if (model === KLING_3_MODEL_ID) {
+      if (imageUrl) {
+        input.start_image_url = imageUrl;
+        if (endImageUrl) input.end_image_url = endImageUrl;
+      } else {
+        const ar = parameters.aspectRatio as string | undefined;
+        input.aspect_ratio =
+          ar && KLING_3_ASPECT_RATIOS.includes(ar) ? ar : '16:9';
+      }
+      const seconds = Math.round(Number(parameters.duration) || 5);
+      input.duration = String(
+        Math.min(KLING_3_MAX_SECONDS, Math.max(KLING_3_MIN_SECONDS, seconds))
+      );
+      if (parameters.negativePrompt) {
+        input.negative_prompt = parameters.negativePrompt;
+      }
+      input.generate_audio = false;
       return input;
     }
 

@@ -62,6 +62,7 @@ import sharp from 'sharp';
 import {
   DEFAULT_NODE_CONFIGS,
   getApiKeyForProvider,
+  isKlingModelOnFal,
   mapKlingModelToReplicate,
   validateKlingModelForTextToVideo,
 } from './node-executor-config.js';
@@ -525,8 +526,8 @@ export class NodeExecutor {
       );
     }
 
-    // Route Kling provider through Replicate for video generation
-    // Kling models are available via Replicate without needing direct Kling API keys
+    // Route Kling provider through Replicate (or fal for KLING_FAL_MODELS)
+    // so no direct Kling API key is needed.
     let effectiveProviderName = providerName.toLowerCase();
     let effectiveModelId = modelId;
 
@@ -534,7 +535,9 @@ export class NodeExecutor {
     const nodeCapability = this.mapNodeTypeToCapability(node.type);
     const isTextToVideo = nodeCapability === 'text-to-video';
 
-    if (effectiveProviderName === 'kling') {
+    if (effectiveProviderName === 'kling' && isKlingModelOnFal(modelId)) {
+      effectiveProviderName = 'fal';
+    } else if (effectiveProviderName === 'kling') {
       effectiveProviderName = 'replicate';
 
       // Validate Kling model for text-to-video capability

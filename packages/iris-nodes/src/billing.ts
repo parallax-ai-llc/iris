@@ -37,11 +37,18 @@ const DEFINITIONS: Record<string, NodeDefinition> = {
 // ─── Price arithmetic ──────────────────────────────────────────────────────
 
 /**
- * Provider cost is marked up by 40% (x1.4). This is the one markup every
- * credit charge uses: core/server and core/llm import it, and apps that cannot
- * import iris-nodes are pinned to it by drift tests.
+ * Provider cost is marked up by 40% (x1.4). This is the markup every credit
+ * charge outside Iris uses: core/server and core/llm import it, and apps that
+ * cannot import iris-nodes are pinned to it by drift tests.
  */
 export const BILLING_MARKUP_MULTIPLIER = 1.4;
+/**
+ * Iris markup on provider cost (x1.0 = no margin, 2026-11-26). The one value
+ * Iris charges and Iris screen estimates use: core/server charges with it and
+ * sends it as `markupMultiplier` in `GET /api/iris/token-costs`, iris/web
+ * imports it. Change it only here.
+ */
+export const IRIS_MARKUP_MULTIPLIER = 1;
 /** $1 of (marked-up) provider cost = 100,000 tokens (= 100 credits). */
 export const BILLING_TOKENS_PER_USD = 100_000;
 /** Seconds billed for a per-second model when the length is not known. */
@@ -82,7 +89,7 @@ export interface NodeBillingPrices {
   defaultChatPrice?: BillingChatPrice;
   /**
    * Markup on provider cost for this host. Omitted = `BILLING_MARKUP_MULTIPLIER`.
-   * The Parallax cloud sends its Iris markup (env `IRIS_MARGIN_PERCENT`).
+   * The Parallax cloud sends `IRIS_MARKUP_MULTIPLIER`.
    */
   markupMultiplier?: number;
 }

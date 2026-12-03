@@ -180,7 +180,7 @@ export interface TokenCostsResponse {
   costs: Record<string, number>;
   descriptions: Record<string, string>;
   modelPricing: Record<string, ModelPricingEntry>;
-  /** Host markup on provider cost (Parallax cloud: env IRIS_MARGIN_PERCENT). */
+  /** Host markup on provider cost (Parallax cloud: iris-nodes IRIS_MARKUP_MULTIPLIER). */
   markupMultiplier?: number;
   categories: { generator: string[]; analyzer: string[]; free: string[] };
 }
