@@ -15,6 +15,8 @@ import { KlingAdapter } from './kling-adapter.js';
 import { LumaAdapter } from './luma-adapter.js';
 import { FalAdapter } from './fal-adapter.js';
 import { BytePlusAdapter } from './byteplus-adapter.js';
+import { UnificallyAdapter } from './unifically-adapter.js';
+import { VivixAdapter } from './vivix-adapter.js';
 import { ReplicateAdapter } from './replicate-adapter.js';
 import { ElevenLabsAdapter } from './elevenlabs-adapter.js';
 import { IdeogramAdapter } from './ideogram-adapter.js';
@@ -39,6 +41,32 @@ export { KlingAdapter } from './kling-adapter.js';
 export { LumaAdapter } from './luma-adapter.js';
 export { FalAdapter } from './fal-adapter.js';
 export { BytePlusAdapter } from './byteplus-adapter.js';
+export {
+  UnificallyAdapter,
+  UNIFICALLY_API_BASE,
+} from './unifically-adapter.js';
+export type { UnificallyTaskInput } from './unifically-adapter.js';
+export {
+  VivixAdapter,
+  VivixError,
+  VIVIX_API_BASE,
+  sniffMediaMime,
+} from './vivix-adapter.js';
+export type { VivixJobSpec } from './vivix-adapter.js';
+export {
+  UNIFICALLY_VIDEO_MODELS,
+  VIVIX_VIDEO_MODELS,
+  getVideoModelLimits,
+  videoModelAspectRatios,
+  videoModelHasAudioToggle,
+  checkVideoModelRequest,
+  toNumberedReferencePrompt,
+} from './video-model-limits.js';
+export type {
+  VideoModelLimits,
+  VideoRequestShape,
+  VideoResolution,
+} from './video-model-limits.js';
 export {
   BYTEPLUS_SEEDANCE_MODELS,
   routesSeedanceToBytePlus,
@@ -136,6 +164,8 @@ adapterRegistry.set('kling', () => new KlingAdapter());
 adapterRegistry.set('luma', () => new LumaAdapter());
 adapterRegistry.set('fal', () => new FalAdapter());
 adapterRegistry.set('byteplus', () => new BytePlusAdapter());
+adapterRegistry.set('unifically', () => new UnificallyAdapter());
+adapterRegistry.set('vivix', () => new VivixAdapter());
 adapterRegistry.set('replicate', () => new ReplicateAdapter());
 adapterRegistry.set('elevenlabs', () => new ElevenLabsAdapter());
 adapterRegistry.set('ideogram', () => new IdeogramAdapter());

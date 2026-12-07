@@ -19,6 +19,23 @@ import {
   InputValidator,
 } from './response-builder.js';
 
+/**
+ * Luma error bodies carry `detail` as a string or as an object / list
+ * (validation errors); `String(object)` logged "[object Object]".
+ */
+function lumaErrorText(errorData: unknown): string {
+  const detail = (errorData as { detail?: unknown } | null)?.detail;
+  if (typeof detail === 'string' && detail) return detail;
+  if (detail !== undefined && detail !== null) {
+    try {
+      return JSON.stringify(detail).slice(0, 1000);
+    } catch {
+      // fall through
+    }
+  }
+  return 'Unknown error';
+}
+
 export class LumaAdapter extends BaseProviderAdapter {
   readonly name: ProviderName = 'luma';
   protected baseUrl = 'https://api.lumalabs.ai/dream-machine/v1';
@@ -178,9 +195,10 @@ export class LumaAdapter extends BaseProviderAdapter {
       return ResponseBuilder.apiError(
         this.name,
         response.status,
-        errorData.detail || 'Unknown error',
+        lumaErrorText(errorData),
         request.model,
-        startTime
+        startTime,
+        errorData
       );
     }
 
@@ -205,11 +223,14 @@ export class LumaAdapter extends BaseProviderAdapter {
     request: AIRequest,
     startTime: number
   ): Promise<AIResponse> {
-    const { prompt, inputImage, parameters = {} } = request;
+    const { prompt, parameters = {} } = request;
+    // The server sends a start frame as inputImages[0] (the first/last-frame
+    // path), a reference image as inputImage.
+    const inputImage = request.inputImage ?? request.inputImages?.[0];
 
     // Validate image input
     const validationError = InputValidator.requireImage(
-      request,
+      { ...request, inputImage },
       this.name,
       startTime
     );
@@ -253,9 +274,10 @@ export class LumaAdapter extends BaseProviderAdapter {
       return ResponseBuilder.apiError(
         this.name,
         response.status,
-        errorData.detail || 'Unknown error',
+        lumaErrorText(errorData),
         request.model,
-        startTime
+        startTime,
+        errorData
       );
     }
 

@@ -42,6 +42,8 @@ export const API_KEY_ENV_MAPPING: Record<string, string> = {
   stability: 'STABILITY_API_KEY',
   fal: 'PIKA_API_KEY', // Fal.ai/Pika uses same API key
   byteplus: 'BYTEPLUS_API_KEY', // BytePlus ModelArk (Seedance)
+  unifically: 'UNIFICALLY_API_KEY', // Unifically (MAGI-2)
+  vivix: 'VIVIX_API_KEY', // Vivix (W1.2)
   replicate: 'REPLICATE_API_KEY',
   ideogram: 'IDEOGRAM_API_KEY',
   recraft: 'RECRAFT_API_KEY',

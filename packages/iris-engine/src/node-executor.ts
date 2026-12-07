@@ -16,8 +16,13 @@ import {
   resolveRequestedDurationSeconds,
   resolveSoundEffectSeconds,
   toPositiveSeconds,
+  collectVideoReferenceInputs,
 } from 'iris-nodes';
-import type { NodeBillingPlan, NodeBillingParams } from 'iris-nodes';
+import type {
+  NodeBillingPlan,
+  NodeBillingParams,
+  ReferenceUsage,
+} from 'iris-nodes';
 import {
   NodeDefinition,
   NodeResult,
@@ -67,6 +72,7 @@ import {
   validateKlingModelForTextToVideo,
 } from './node-executor-config.js';
 import { routesSeedanceToBytePlus } from './providers/byteplus-models.js';
+import { videoModelHasAudioToggle } from './providers/video-model-limits.js';
 
 /**
  * Node type → category mapping, derived from the canonical iris-nodes catalog.
@@ -91,6 +97,7 @@ function toTokenUsageOpts(params: NodeBillingParams): TokenUsageOpts {
     fallbackModelId: params.fallbackModelId,
     usdCost: params.usdCost,
     llmUsage: params.llmUsage,
+    references: params.references,
   };
 }
 
@@ -532,8 +539,23 @@ export class NodeExecutor {
     let effectiveProviderName = providerName.toLowerCase();
     let effectiveModelId = modelId;
 
+    // Text to Video with reference ports runs as reference-to-video: every
+    // reference goes to the provider in port order (the prompt's Image 1,
+    // Video 1, Audio 1 ...).
+    const videoReferences =
+      node.type === 'GEN_TEXT_TO_VIDEO'
+        ? collectVideoReferenceInputs(inputs)
+        : { image: [], video: [], audio: [] };
+    const hasVideoReferences =
+      videoReferences.image.length +
+        videoReferences.video.length +
+        videoReferences.audio.length >
+      0;
+
     // Determine capability for Kling validation
-    const nodeCapability = this.mapNodeTypeToCapability(node.type);
+    const nodeCapability: AICapability = hasVideoReferences
+      ? 'reference-to-video'
+      : this.mapNodeTypeToCapability(node.type);
     const isTextToVideo = nodeCapability === 'text-to-video';
 
     if (effectiveProviderName === 'kling' && isKlingModelOnFal(modelId)) {
@@ -541,8 +563,8 @@ export class NodeExecutor {
     } else if (
       effectiveProviderName === 'fal' &&
       routesSeedanceToBytePlus(modelId, {
-        // Workflow video nodes never send reference videos.
-        hasVideoReference: false,
+        // Reference videos go to fal (Seedance 2.5 reference-to-video).
+        hasVideoReference: videoReferences.video.length > 0,
         hasBytePlusKey: Boolean(getApiKeyForProvider('byteplus')),
       })
     ) {
@@ -613,6 +635,12 @@ export class NodeExecutor {
       configParams.loop = this.pickConfigField<boolean>(config, 'loop') === true;
     }
     if (cameraAngle) configParams.cameraAngle = cameraAngle;
+    // Sound on/off (MAGI-2, same price). Other models keep their own default
+    // even if a stale value is left in the node after switching models.
+    const generateAudio = this.pickConfigField<boolean>(config, 'generateAudio');
+    if (videoModelHasAudioToggle(modelId) && typeof generateAudio === 'boolean') {
+      configParams.generateAudio = generateAudio;
+    }
     // Add text generation parameters (use !== undefined so 0 is preserved)
     const temperature = this.pickConfigField<number>(config, 'temperature');
     const maxTokens = this.pickConfigField<number>(config, 'maxTokens');
@@ -692,6 +720,23 @@ export class NodeExecutor {
         context.userId,
         `${effectiveProviderName}-generator`
       );
+    }
+
+    if (hasVideoReferences) {
+      const toExternal = (value: unknown) =>
+        this.toMediaInputForExternalApi(
+          value,
+          context.userId,
+          `${effectiveProviderName}-generator`
+        );
+      const [images, videos, audios] = await Promise.all([
+        Promise.all(videoReferences.image.map(toExternal)),
+        Promise.all(videoReferences.video.map(toExternal)),
+        Promise.all(videoReferences.audio.map(toExternal)),
+      ]);
+      if (images.length) request.inputImages = images;
+      if (videos.length) request.inputVideos = videos;
+      if (audios.length) request.inputAudios = audios;
     }
 
     // Add query input as prompt for analyzers
@@ -1175,6 +1220,8 @@ export class NodeExecutor {
             scale: this.pickConfigField<number>(config, 'scale'),
             style: this.pickConfigField<string>(config, 'style'),
             strength: this.pickConfigField<number>(config, 'strength'),
+            // Recraft upscale: crisp (default) or creative.
+            upscaleType: this.pickConfigField<string>(config, 'upscaleType'),
           },
         };
 
@@ -4150,7 +4197,32 @@ export class NodeExecutor {
       textLength,
       usdCost: usage?.estimatedCost,
       llmUsage,
+      references: await this.resolveVideoReferenceUsage(node, inputs, userId),
     });
+  }
+
+  /** Reference counts and stored lengths of a Text to Video run (reference fees). */
+  private async resolveVideoReferenceUsage(
+    node: NodeDefinition,
+    inputs: Record<string, unknown>,
+    userId: string
+  ): Promise<ReferenceUsage | undefined> {
+    if (node.type !== 'GEN_TEXT_TO_VIDEO') return undefined;
+    const refs = collectVideoReferenceInputs(inputs);
+    if (refs.image.length + refs.video.length + refs.audio.length === 0) {
+      return undefined;
+    }
+    const seconds = (values: unknown[]) =>
+      Promise.all(
+        values.map(
+          async value => (await this.mediaValueSeconds(value, userId)) ?? null
+        )
+      );
+    return {
+      images: refs.image.length,
+      videoSeconds: await seconds(refs.video),
+      audioSeconds: await seconds(refs.audio),
+    };
   }
 
   /** Stored length (seconds) of the first library asset on the given inputs.
@@ -4161,26 +4233,33 @@ export class NodeExecutor {
     userId: string
   ): Promise<number | undefined> {
     for (const port of ports ?? []) {
-      const value = inputs[port];
-      const url =
-        typeof value === 'string'
-          ? value
-          : (value as { url?: unknown } | null | undefined)?.url;
-      if (typeof url !== 'string') continue;
-      const assetId = parseAssetIdFromUrl(url);
-      if (!assetId) continue;
-      try {
-        const asset = await resolveRunAsset(this.host.assets, assetId, userId);
-        const seconds = toPositiveSeconds(
-          (asset?.metadata as { duration?: unknown } | null | undefined)
-            ?.duration
-        );
-        if (seconds !== undefined) return seconds;
-      } catch {
-        // Unknown length falls back to the default billed seconds.
-      }
+      const seconds = await this.mediaValueSeconds(inputs[port], userId);
+      if (seconds !== undefined) return seconds;
     }
     return undefined;
+  }
+
+  /** Stored length (seconds) of the run user's library asset a value points at. */
+  private async mediaValueSeconds(
+    value: unknown,
+    userId: string
+  ): Promise<number | undefined> {
+    const url =
+      typeof value === 'string'
+        ? value
+        : (value as { url?: unknown } | null | undefined)?.url;
+    if (typeof url !== 'string') return undefined;
+    const assetId = parseAssetIdFromUrl(url);
+    if (!assetId) return undefined;
+    try {
+      const asset = await resolveRunAsset(this.host.assets, assetId, userId);
+      return toPositiveSeconds(
+        (asset?.metadata as { duration?: unknown } | null | undefined)?.duration
+      );
+    } catch {
+      // Unknown length falls back to the default billed seconds.
+      return undefined;
+    }
   }
 
   private mapNodeTypeToCapability(nodeType: IrisNodeType): AICapability {
@@ -4204,6 +4283,8 @@ export class NodeExecutor {
       EDIT_IMAGE_OUTPAINT: 'outpaint',
       EDIT_IMAGE_STYLE: 'style-transfer',
       EDIT_IMAGE_FACE_SWAP: 'face-swap',
+      EDIT_IMAGE_UPSCALE: 'image-upscale',
+      EDIT_IMAGE_BG_REMOVE: 'background-remove',
       // Image AI editor nodes
       EDIT_IMAGE_SKY_REPLACE: 'sky-replace',
       EDIT_IMAGE_RELIGHT: 'relight',

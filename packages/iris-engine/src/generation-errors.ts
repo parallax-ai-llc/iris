@@ -567,7 +567,9 @@ export function classifyGenerationFailure(
     if (status >= 500) {
       return result(GENERATION_ERROR_CODES.PROVIDER_UNAVAILABLE);
     }
-    if (status === 404) {
+    // 410 Gone: the provider retired the model or endpoint (Luma Ray 2 on
+    // dream-machine/v1, 2026-12-04). Not something the user's settings fix.
+    if (status === 404 || status === 410) {
       return result(GENERATION_ERROR_CODES.UNSUPPORTED);
     }
     if (status >= 400) {

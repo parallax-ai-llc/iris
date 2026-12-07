@@ -19,7 +19,7 @@
  * based and host-agnostic.
  */
 
-import type { LlmTokenUsage } from 'iris-nodes';
+import type { LlmTokenUsage, ReferenceUsage } from 'iris-nodes';
 import type { AssetKind } from './domain.js';
 import type {
   NodeDefinition,
@@ -214,6 +214,8 @@ export interface TokenUsageOpts {
   usdCost?: number;
   /** Usage-based LLM nodes: provider-reported token usage (charge only). */
   llmUsage?: LlmTokenUsage;
+  /** Reference inputs of a video run (models with reference fees). */
+  references?: ReferenceUsage;
 }
 
 /** Pre-check + post-record AI usage. Cloud enforces token plans; local no-ops

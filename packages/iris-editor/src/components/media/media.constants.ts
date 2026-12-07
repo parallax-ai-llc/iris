@@ -7,6 +7,10 @@ export const END_FRAME_SUPPORTED_MODELS = [
   'seedance-2.5',
   'seedance-2.0',
   'seedance-2.0-fast',
+  'magi-2',
+  'vivix-w1.2-720p',
+  'vivix-w1.2-1080p',
+  'vivix-w1.2-1440p',
 ] as const;
 
 export type EndFrameSupportedModel =

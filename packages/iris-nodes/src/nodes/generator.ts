@@ -1,5 +1,45 @@
-import type { NodeDefinition } from '../types.js';
+import type { ConfigFieldDefinition, NodeDefinition, PortDefinition } from '../types.js';
 import { ASPECT_RATIO_OPTIONS, CAMERA_ANGLE_OPTIONS, VOICE_OPTIONS } from '../constants.js';
+import {
+  VIDEO_REFERENCE_PORT_COUNTS,
+  videoReferencePortName,
+  type VideoReferenceKind,
+} from '../video-references.js';
+
+const REFERENCE_PORT_LABELS: Record<VideoReferenceKind, string> = {
+  image: 'Reference Image',
+  video: 'Reference Video',
+  audio: 'Reference Audio',
+};
+
+/**
+ * Text to Video reference inputs (reference-to-video): numbered per kind in
+ * the order the prompt calls them (Image 1, Image 2, ...). Each port after the
+ * first appears once the previous one is used.
+ */
+function videoReferencePorts(): PortDefinition[] {
+  const ports: PortDefinition[] = [];
+  for (const kind of ['image', 'video', 'audio'] as const) {
+    for (let n = 1; n <= VIDEO_REFERENCE_PORT_COUNTS[kind]; n++) {
+      ports.push({
+        name: videoReferencePortName(kind, n),
+        type: kind,
+        label: `${REFERENCE_PORT_LABELS[kind]} ${n}`,
+        ...(n > 1 && { revealAfter: videoReferencePortName(kind, n - 1) }),
+      });
+    }
+  }
+  return ports;
+}
+
+/** Sound on/off for models whose provider takes it at the same price (MAGI-2). */
+const GENERATE_AUDIO_FIELD: ConfigFieldDefinition = {
+  name: 'generateAudio',
+  label: 'Sound',
+  type: 'toggle',
+  defaultValue: true,
+  dependsOn: { field: 'model', value: 'magi-2' },
+};
 
 export const GEN_TEXT_TO_TEXT: NodeDefinition = {
   type: 'GEN_TEXT_TO_TEXT',
@@ -171,12 +211,14 @@ export const GEN_TEXT_TO_VIDEO: NodeDefinition = {
   type: 'GEN_TEXT_TO_VIDEO',
   category: 'GENERATOR',
   label: 'Text to Video',
-  description: 'Generate videos from text',
+  description:
+    'Generate videos from text, optionally guided by reference images, videos and audio (reference-to-video)',
   iconName: 'Video',
   color: 'purple',
   aiCapability: 'text-to-video',
   inputs: [
     { name: 'prompt', type: 'text', label: 'Prompt', required: true },
+    ...videoReferencePorts(),
   ],
   outputs: [
     { name: 'video', type: 'video', label: 'Generated Video' },
@@ -197,6 +239,7 @@ export const GEN_TEXT_TO_VIDEO: NodeDefinition = {
       type: 'duration',
       defaultValue: '5',
     },
+    GENERATE_AUDIO_FIELD,
     {
       name: 'cameraAngle',
       label: 'Camera Angle',
@@ -251,6 +294,7 @@ export const GEN_IMAGE_TO_VIDEO: NodeDefinition = {
       type: 'duration',
       defaultValue: '8',
     },
+    GENERATE_AUDIO_FIELD,
     {
       name: 'cameraAngle',
       label: 'Camera Angle',

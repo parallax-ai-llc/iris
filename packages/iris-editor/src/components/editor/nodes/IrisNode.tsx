@@ -9,7 +9,7 @@ import {
   getNodeDefinition,
   NodeCategory,
 } from '../../../constants/node-definitions';
-import { getDynamicOutputPorts } from 'iris-nodes';
+import { getDynamicOutputPorts, visibleInputPorts } from 'iris-nodes';
 import {
   Trash2,
   Copy,
@@ -373,7 +373,11 @@ export const IrisNode = memo(function IrisNode({ id, data, selected }: NodeProps
             className="flex flex-col"
             style={{ padding: '4px 12px 6px', gap: 2 }}
           >
-            {nodeDef.inputs.map((input) => (
+            {/* Numbered reference ports: the next one appears once the previous is used. */}
+            {visibleInputPorts(
+              nodeDef.inputs,
+              (name) => isInputConnected(name) || isInputConfigured(name),
+            ).map((input) => (
               <div
                 key={input.name}
                 className="flex items-center"

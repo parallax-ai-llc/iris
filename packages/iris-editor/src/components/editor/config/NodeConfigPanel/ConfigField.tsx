@@ -155,7 +155,7 @@ export function ConfigField({
       );
 
     case 'toggle': {
-      const isOn = value === true;
+      const isOn = (value ?? field.defaultValue) === true;
       return (
         <div className="flex items-center justify-between">
           <label className="text-xs text-iris-fg/70">{field.label}</label>

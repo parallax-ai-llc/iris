@@ -16,6 +16,11 @@
  */
 
 import type { NodeDefinition } from './types.js';
+import {
+  referenceSurchargeUsd,
+  type ReferencePricing,
+  type ReferenceUsage,
+} from './video-references.js';
 import * as trigger from './nodes/trigger.js';
 import * as generator from './nodes/generator.js';
 import * as analyzer from './nodes/analyzer.js';
@@ -61,6 +66,8 @@ export interface BillingModelPrice {
   costPerUnit: number;
   /** 'per-image' | 'per-request' | 'per-second' | 'per-1k-chars' */
   unit: string;
+  /** Provider fees per reference input (Vivix W1.2), see `referenceSurchargeUsd`. */
+  referencePricing?: ReferencePricing;
 }
 
 /**
@@ -120,6 +127,8 @@ export interface NodeBillingParams {
    * chat rates of `modelId`; wins over `usdCost` when the model has a rate.
    */
   llmUsage?: LlmTokenUsage;
+  /** Reference inputs of a video run, for models with reference fees. */
+  references?: ReferenceUsage;
 }
 
 /** Marked-up USD → tokens. */
@@ -241,6 +250,9 @@ export function computeNodeBillingTokens(
     default:
       return prices.flatCosts[nodeType] ?? 0;
   }
+  // Same order as the server's media pricing: reference fees join the
+  // provider cost before the markup.
+  apiCost += referenceSurchargeUsd(price.referencePricing, params.references);
 
   return usdToBillingTokens(apiCost, markup) * (params.multiplier ?? 1);
 }
@@ -721,6 +733,8 @@ export function nodeBillingParams(
     usdCost?: number;
     /** Provider-reported LLM token usage (usage-based nodes), if known. */
     llmUsage?: LlmTokenUsage;
+    /** Reference inputs of a video run (Text to Video reference ports). */
+    references?: ReferenceUsage;
   } = {}
 ): NodeBillingParams {
   const durationSeconds =
@@ -737,5 +751,6 @@ export function nodeBillingParams(
     multiplier: plan.multiplier,
     usdCost: plan.kind === 'usage' ? runtime.usdCost : undefined,
     llmUsage: plan.kind === 'usage' ? runtime.llmUsage : undefined,
+    references: runtime.references,
   };
 }

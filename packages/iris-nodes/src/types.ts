@@ -29,6 +29,13 @@ export interface PortDefinition {
   multiple?: boolean;
   /** If true, the port has no connection handle — preview only, cannot be wired to another node. */
   hideHandle?: boolean;
+  /**
+   * Numbered optional ports (Reference Image 2, 3, ...): shown on the canvas
+   * and in the inputs panel only once the named port is connected or set, or
+   * when this port itself is. Engine, validation and connections treat it
+   * like any other port (see `visibleInputPorts`).
+   */
+  revealAfter?: string;
 }
 
 export type ConfigFieldType =

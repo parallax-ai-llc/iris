@@ -24,7 +24,10 @@ import {
   nodeBillingParams,
   pickNodeConfigField,
   resolveNodeBillingPlan,
+  videoReferencePortName,
+  VIDEO_REFERENCE_PORT_COUNTS,
   type NodeBillingPrices,
+  type ReferenceUsage,
 } from 'iris-nodes';
 
 export interface RunCostNodeInput {
@@ -145,6 +148,46 @@ function staticPromptText(
   return undefined;
 }
 
+/**
+ * Reference ports a Text to Video node will send (connected, or set in the
+ * config panel). Lengths are not known before the run, so they count as
+ * unknown (the price function's per-file default); the engine prices the
+ * stored lengths, so the run never costs more than this.
+ */
+function videoReferenceUsage(
+  node: RunCostNodeInput,
+  incomingPorts: Set<string>
+): ReferenceUsage | undefined {
+  if (node.type !== 'GEN_TEXT_TO_VIDEO') return undefined;
+  const configInputs = (node.config?.inputs ?? {}) as Record<string, unknown>;
+  const settingsInputs = ((node.config?.settings as Record<string, unknown> | undefined)
+    ?.inputs ?? {}) as Record<string, unknown>;
+  const used = (port: string) => {
+    if (incomingPorts.has(port)) return true;
+    for (const source of [configInputs, settingsInputs]) {
+      const input = source[port] as { value?: unknown; storageAssetId?: unknown } | string | undefined;
+      if (typeof input === 'string' ? input : input?.storageAssetId || extractStaticValue(input)) return true;
+    }
+    return false;
+  };
+  const count = (kind: 'image' | 'video' | 'audio') => {
+    let n = 0;
+    for (let i = 1; i <= VIDEO_REFERENCE_PORT_COUNTS[kind]; i++) {
+      if (used(videoReferencePortName(kind, i))) n++;
+    }
+    return n;
+  };
+  const images = count('image');
+  const videos = count('video');
+  const audios = count('audio');
+  if (images + videos + audios === 0) return undefined;
+  return {
+    images,
+    videoSeconds: Array.from({ length: videos }, () => null),
+    audioSeconds: Array.from({ length: audios }, () => null),
+  };
+}
+
 /** Estimate one node run. */
 export function estimateNodeRunCost(
   node: RunCostNodeInput,
@@ -177,7 +220,8 @@ export function estimateNodeRunCost(
     }
   }
 
-  const params = nodeBillingParams(plan, { textLength });
+  const references = videoReferenceUsage(node, incomingPorts);
+  const params = nodeBillingParams(plan, { textLength, references });
   const tokens = computeNodeBillingTokens(plan.billedNodeType, params, prices);
 
   const price =
@@ -186,7 +230,11 @@ export function estimateNodeRunCost(
     undefined;
   const inputDependent =
     (price?.unit === 'per-second' && plan.durationSource === 'input') ||
-    (price?.unit === 'per-1k-chars' && !textKnown);
+    (price?.unit === 'per-1k-chars' && !textKnown) ||
+    // Reference video/audio fees follow their lengths (known only at run time).
+    (!!price?.referencePricing &&
+      !!references &&
+      references.videoSeconds.length + references.audioSeconds.length > 0);
 
   return { ...base, tokens, inputDependent };
 }

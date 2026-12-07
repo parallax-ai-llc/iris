@@ -29,6 +29,10 @@ const PROVIDER_LOGOS: Record<string, ProviderLogo> = {
   hailuo: { src: '/model/hailuo-color.svg' },
   flux: { src: '/model/flux-black.svg', invert: true },
   blackforestlabs: { src: '/model/flux-black.svg', invert: true },
+  vivix: { src: '/model/vivix-black.svg', invert: true },
+  sandai: { src: '/model/sandai-black.svg', invert: true },
+  // Unifically serves only Sand AI MAGI-2 in Iris for now.
+  unifically: { src: '/model/sandai-black.svg', invert: true },
 
   // Audio providers
   elevenlabs: { src: '/model/elevenlabs-black.svg', invert: true },

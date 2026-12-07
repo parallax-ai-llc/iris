@@ -59,6 +59,8 @@ export interface BatchJob {
   id: string;
   workflowId: string;
   name: string;
+  /** Free text shown on the job card (cloud parity). */
+  description?: string | null;
   status: BatchJobStatus;
   concurrency: number;
   stopOnError: boolean;
@@ -78,6 +80,7 @@ export interface BatchJob {
 export interface CreateBatchInput {
   workflowId: string;
   name?: string;
+  description?: string | null;
   /** Parsed data rows (client-side file parse). */
   rows: Array<Record<string, unknown>>;
   /** column name → workflow variable name. Identity-mapped if omitted. */
@@ -142,6 +145,7 @@ export class BatchManager {
       id: randomUUID(),
       workflowId: input.workflowId,
       name: input.name ?? 'Batch job',
+      description: input.description ?? null,
       status: 'PENDING',
       concurrency: clamp(input.concurrency ?? 1, 1, MAX_CONCURRENCY),
       stopOnError: input.stopOnError ?? false,
@@ -159,6 +163,11 @@ export class BatchManager {
     };
     await writeJson(this.jobFile(job.id), job);
     return job;
+  }
+
+  private async hasFormTrigger(workflowId: string): Promise<boolean> {
+    const wf = await this.store.getWorkflow(workflowId);
+    return !!wf?.nodes.some(n => n.type === 'TRIGGER_FORM');
   }
 
   async getJob(id: string): Promise<BatchJob | null> {
@@ -381,7 +390,11 @@ export class BatchManager {
 
       try {
         const execution = await this.engine.execute(job.workflowId, this.userId, {
-          inputs: variables,
+          // Form-trigger workflows read field values from inputs.fields (engine
+          // TRIGGER_FORM), mirroring the cloud batch service.
+          inputs: (await this.hasFormTrigger(job.workflowId))
+            ? { ...variables, fields: variables }
+            : variables,
           trigger: { type: 'api', data: { batchJobId: job.id, rowNumber } },
           batchJobId: job.id,
           batchRowNumber: rowNumber,

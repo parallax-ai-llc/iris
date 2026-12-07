@@ -169,8 +169,9 @@ export const PROVIDER_OPTIONS = [
   { value: 'stability', label: 'Stability AI' },
   { value: 'runway', label: 'Runway ML' },
   { value: 'kling', label: 'Kling AI' },
-  { value: 'luma', label: 'Luma AI' },
   { value: 'fal', label: 'Fal.ai' },
+  { value: 'unifically', label: 'Unifically' },
+  { value: 'vivix', label: 'Vivix' },
   { value: 'replicate', label: 'Replicate' },
   { value: 'elevenlabs', label: 'ElevenLabs' },
   { value: 'suno', label: 'Suno AI' },
@@ -283,15 +284,19 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
       { value: 'kling-2.1', label: 'Kling 2.1' },
       { value: 'kling-2.0', label: 'Kling 2.0' },
     ],
-    luma: [
-      { value: 'ray-2', label: 'Ray 2' },
-      { value: 'ray-flash-2', label: 'Ray 2 Flash' },
-    ],
     google: [
       { value: 'veo-3.1-generate-001', label: 'Veo 3.1' },
     ],
     fal: [
       { value: 'seedance-2.5', label: 'Seedance 2.5' },
+    ],
+    unifically: [
+      { value: 'magi-2', label: 'MAGI-2' },
+    ],
+    vivix: [
+      { value: 'vivix-w1.2-720p', label: 'Vivix W1.2 720p' },
+      { value: 'vivix-w1.2-1080p', label: 'Vivix W1.2 1080p' },
+      { value: 'vivix-w1.2-1440p', label: 'Vivix W1.2 2K' },
     ],
   },
   'image-to-video': {
@@ -301,6 +306,14 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
       { value: 'kling-2.5-turbo', label: 'Kling 2.5 Turbo Pro' },
       { value: 'kling-2.1', label: 'Kling 2.1' },
       { value: 'kling-2.0', label: 'Kling 2.0' },
+    ],
+    unifically: [
+      { value: 'magi-2', label: 'MAGI-2' },
+    ],
+    vivix: [
+      { value: 'vivix-w1.2-720p', label: 'Vivix W1.2 720p' },
+      { value: 'vivix-w1.2-1080p', label: 'Vivix W1.2 1080p' },
+      { value: 'vivix-w1.2-1440p', label: 'Vivix W1.2 2K' },
     ],
   },
   'text-to-speech': {

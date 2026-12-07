@@ -14,8 +14,18 @@ export function renderNodePromptSection(node: NodeDefinition, index?: number): s
   lines.push(`   - Description: ${node.description}`);
 
   if (node.inputs.length > 0) {
+    // Numbered ports (referenceImage1..10) are written once as a range.
+    const lastOfChain = (name: string): string => {
+      const next = node.inputs.find((p) => p.revealAfter === name);
+      return next ? lastOfChain(next.name) : name;
+    };
     const inputs = node.inputs
-      .map((p) => `${p.name} (${p.type}${p.required ? ', required' : ''})`)
+      .filter((p) => !p.revealAfter)
+      .map((p) => {
+        const last = lastOfChain(p.name);
+        const name = last === p.name ? p.name : `${p.name}..${last}`;
+        return `${name} (${p.type}${p.required ? ', required' : ''})`;
+      })
       .join(', ');
     lines.push(`   - Inputs: ${inputs}`);
   } else {

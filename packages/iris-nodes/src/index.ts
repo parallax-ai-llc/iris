@@ -283,3 +283,18 @@ export type {
   SemanticIssue,
   SemanticValidationOptions,
 } from './validate-semantics.js';
+
+// Reference inputs of video generation (Text to Video reference ports, which
+// inputs the editor shows, provider fees per reference).
+export {
+  VIDEO_REFERENCE_PORT_COUNTS,
+  videoReferencePortName,
+  collectVideoReferenceInputs,
+  visibleInputPorts,
+  referenceSurchargeUsd,
+} from './video-references.js';
+export type {
+  VideoReferenceKind,
+  ReferencePricing,
+  ReferenceUsage,
+} from './video-references.js';

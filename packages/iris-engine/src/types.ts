@@ -220,6 +220,8 @@ export type ProviderName =
   | 'deepgram'
   | 'fal'
   | 'byteplus'
+  | 'unifically'
+  | 'vivix'
   | 'ideogram'
   | 'recraft'
   | 'bfl'
@@ -264,6 +266,21 @@ export interface AIRequest {
     executionId?: string;
     nodeId?: string;
   };
+
+  /**
+   * Called once the provider accepted an asynchronous job, before polling.
+   * Hosts store the task id so a restart can resume polling instead of
+   * losing a job the provider already charges for.
+   */
+  onProviderTask?: (task: ProviderTaskRef) => void | Promise<void>;
+}
+
+/** A provider job that is still running (see `AIRequest.onProviderTask`). */
+export interface ProviderTaskRef {
+  provider: ProviderName;
+  taskId: string;
+  /** Iris model id the job was submitted for. */
+  model: string;
 }
 
 /** Media input structure */

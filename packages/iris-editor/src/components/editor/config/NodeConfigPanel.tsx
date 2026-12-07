@@ -30,6 +30,7 @@ import { ConfigField } from './NodeConfigPanel/ConfigField';
 import { WebhookUrlSettings } from './NodeConfigPanel/WebhookUrlSettings';
 import { FormUrlSettings } from './NodeConfigPanel/FormUrlSettings';
 import { ScheduleNodeSettings } from './NodeConfigPanel/ScheduleNodeSettings';
+import { visibleInputPorts } from 'iris-nodes';
 
 // Category color classes (text-only variant used in this panel's header)
 const categoryColorClasses: Record<NodeCategory, { text: string }> = {
@@ -60,7 +61,7 @@ export function NodeConfigPanel({ variant = 'sidebar' }: NodeConfigPanelProps = 
   const [storagePickerOutputName, setStoragePickerOutputName] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
-  const { selectedNodeId, nodes, nodeConfigs, updateNodeConfig, updateNodeSettings, updateNodeOutput, selectNode, updateNode, workflowId, history } =
+  const { selectedNodeId, nodes, edges, nodeConfigs, updateNodeConfig, updateNodeSettings, updateNodeOutput, selectNode, updateNode, workflowId, history } =
     useIrisEditorStore();
 
   // Get selected node and its definition
@@ -217,9 +218,32 @@ export function NodeConfigPanel({ variant = 'sidebar' }: NodeConfigPanelProps = 
   const modelFields = nodeDef.configFields.filter(
     (f) => f.type === 'provider' || f.type === 'model'
   );
+  // `dependsOn`: a field that only applies to one model or setting (the sound switch is MAGI-2 only).
+  const dependencyValue = (field: string): unknown =>
+    field === 'model'
+      ? nodeConfig?.model
+      : field === 'provider'
+        ? nodeConfig?.provider
+        : nodeConfig?.settings?.[field];
   const otherFields = nodeDef.configFields.filter(
-    (f) => f.type !== 'provider' && f.type !== 'model'
+    (f) =>
+      f.type !== 'provider' &&
+      f.type !== 'model' &&
+      (!f.dependsOn || dependencyValue(f.dependsOn.field) === f.dependsOn.value)
   );
+
+  // Numbered reference ports: the next one appears once the previous is connected or set.
+  const isInputUsed = (name: string): boolean => {
+    if (edges.some((e) => e.target === selectedNodeId && e.targetHandle === name)) return true;
+    const input = nodeConfig?.inputs?.[name];
+    if (!input) return false;
+    return !!(
+      (input.nodeId && input.outputName) ||
+      input.storageAssetId ||
+      (typeof input.value === 'string' && input.value.trim())
+    );
+  };
+  const visibleInputs = visibleInputPorts(nodeDef.inputs, isInputUsed);
 
   return (
     // Fields here edit the document: their Ctrl+Z goes to the editor history
@@ -357,7 +381,7 @@ export function NodeConfigPanel({ variant = 'sidebar' }: NodeConfigPanelProps = 
         <ConfigTabs
           activeTab={activeTab}
           onSelect={setActiveTab}
-          inputsCount={nodeDef.inputs.length}
+          inputsCount={visibleInputs.length}
           outputsCount={nodeDef.outputs.length}
           labels={{
             settings: t('iris.nodeConfig.settings') || 'Settings',
@@ -452,8 +476,8 @@ export function NodeConfigPanel({ variant = 'sidebar' }: NodeConfigPanelProps = 
 
         {activeTab === 'inputs' && (
           <>
-            {nodeDef.inputs.length > 0 ? (
-              nodeDef.inputs.map((input) => {
+            {visibleInputs.length > 0 ? (
+              visibleInputs.map((input) => {
                 // Check if end frame should be disabled for GEN_IMAGE_TO_VIDEO
                 let isEndFrameDisabled = false;
                 let endFrameDisabledReason = '';
