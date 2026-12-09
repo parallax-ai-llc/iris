@@ -258,6 +258,9 @@ importers:
 
   packages/iris-editor:
     dependencies:
+      '@parallax-ai/icons':
+        specifier: ^0.3.0
+        version: 0.3.0(react@19.2.0)
       '@xyflow/react':
         specifier: ^12.10.1
         version: 12.11.0(@types/react-dom@19.2.2(@types/react@19.2.2))(@types/react@19.2.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
@@ -267,9 +270,6 @@ importers:
       iris-nodes:
         specifier: workspace:*
         version: link:../iris-nodes
-      lucide-react:
-        specifier: ^0.539.0
-        version: 0.539.0(react@19.2.0)
       nanoid:
         specifier: ^5.1.16
         version: 5.1.16
@@ -1181,6 +1181,14 @@ packages:
 
   '@nodable/entities@2.2.0':
     resolution: {integrity: sha512-9uGyhaQavEUMC8AIddIjau4NsnsXhou+j5sBAGojCM1oxmQpVKTWR/9JxABD6UAv12vpIms55fPZKFQEhG6uBg==}
+
+  '@parallax-ai/icons@0.3.0':
+    resolution: {integrity: sha512-CLw6cgXzrvTRq2mspwWXtVHwKvNKu1IKJSq9BhiOaXNk/oekQyNyIOQkID/5SS1mYffpUPC3xnOAVaar2dewVg==}
+    peerDependencies:
+      react: '>=18'
+    peerDependenciesMeta:
+      react:
+        optional: true
 
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
@@ -3787,11 +3795,6 @@ packages:
     resolution: {integrity: sha512-Jo6dJ04CmSjuznwJSS3pUeWmd/H0ffTlkXXgwZi+eq1UCmqQwCh+eLsYOYCwY991i2Fah4h1BEMCx4qThGbsiA==}
     engines: {node: '>=10'}
 
-  lucide-react@0.539.0:
-    resolution: {integrity: sha512-VVISr+VF2krO91FeuCrm1rSOLACQUYVy7NQkzrOty52Y8TlTPcXcMdQFj9bYzBgXbWCiywlwSZ3Z8u6a+6bMlg==}
-    peerDependencies:
-      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
-
   lucide-react@0.575.0:
     resolution: {integrity: sha512-VuXgKZrk0uiDlWjGGXmKV6MSk9Yy4l10qgVvzGn2AWBx1Ylt0iBexKOAoA6I7JO3m+M9oeovJd3yYENfkUbOeg==}
     peerDependencies:
@@ -6034,6 +6037,10 @@ snapshots:
       '@napi-rs/canvas-win32-x64-msvc': 0.1.80
 
   '@nodable/entities@2.2.0': {}
+
+  '@parallax-ai/icons@0.3.0(react@19.2.0)':
+    optionalDependencies:
+      react: 19.2.0
 
   '@pinojs/redact@0.4.0': {}
 
@@ -8943,10 +8950,6 @@ snapshots:
   lru-cache@6.0.0:
     dependencies:
       yallist: 4.0.0
-
-  lucide-react@0.539.0(react@19.2.0):
-    dependencies:
-      react: 19.2.0
 
   lucide-react@0.575.0(react@19.2.7):
     dependencies:
