@@ -2,7 +2,7 @@
 
 import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
-import { X, AlertTriangle, Trash2, Copy, Loader2, Share2 } from 'lucide-react';
+import { X, TriangleAlert as AlertTriangle, Trash as Trash2, Copy, LoaderCircle as Loader2, Share2 } from '@parallax-ai/icons/react';
 import { cn } from '@editor/lib/convert/string';
 
 export type ConfirmModalType = 'delete' | 'clone' | 'warning' | 'error' | 'publish';

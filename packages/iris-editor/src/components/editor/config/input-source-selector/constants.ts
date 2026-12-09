@@ -1,4 +1,4 @@
-import { FileText, Image, Video, Music } from 'lucide-react';
+import { FileText, Image, Video, Music } from '@parallax-ai/icons/react';
 import { PortType } from '../../../../constants/node-definitions';
 
 // Port type icons

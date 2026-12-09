@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Lock, LogIn, RotateCw } from 'lucide-react';
+import { CircleAlert as AlertCircle, Lock, LogIn, RotateCw } from '@parallax-ai/icons/react';
 import { useI18n } from '@editor/hooks/usei18n';
 import { useSeams } from '@editor/seams';
 import type { WorkflowLoadErrorKind } from '@editor/lib/apis/iris-api-client';

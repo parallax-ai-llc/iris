@@ -5,7 +5,7 @@ import { cn } from '@editor/lib/convert/string';
 import { useIrisEditorStore, InputSourceType } from '@editor/store/iris-editor';
 import { getNodeDefinition, PortType } from '../../../../constants/node-definitions';
 import { isPortTypeCompatible, resolvePorts } from 'iris-nodes';
-import { Edit3, Link, LinkIcon, Globe } from 'lucide-react';
+import { PenLine as Edit3, Link, Link as LinkIcon, Globe } from '@parallax-ai/icons/react';
 
 import { portTypeIcons } from './constants';
 import { InputSourceSelectorProps, AvailableOutput, ConnectedNodeInfo } from './types';

@@ -1,14 +1,14 @@
 'use client';
 
 import {
-  AlertCircle,
+  CircleAlert as AlertCircle,
   CheckCircle,
-  XCircle,
+  CircleX as XCircle,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
-} from 'lucide-react';
+} from '@parallax-ai/icons/react';
 import { useI18n } from '@editor/hooks/usei18n';
 import { ValidationResult } from '../types';
 

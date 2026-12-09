@@ -5,7 +5,7 @@ import { cn } from '@editor/lib/convert/string';
 import { irisApiClient, ScheduleInfo, CronPreset } from '@editor/lib/apis/iris-api-client';
 import { toast } from 'sonner';
 import { useI18n } from '@editor/hooks/usei18n';
-import { Clock, Calendar, Globe, ChevronDown, Loader2, Check } from 'lucide-react';
+import { Clock, Calendar, Globe, ChevronDown, LoaderCircle as Loader2, Check } from '@parallax-ai/icons/react';
 
 const DEFAULT_TIMEZONES = [
   'UTC',

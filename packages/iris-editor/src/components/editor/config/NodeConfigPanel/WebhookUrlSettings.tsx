@@ -5,7 +5,7 @@ import { cn } from '@editor/lib/convert/string';
 import { irisApiClient, WebhookInfo } from '@editor/lib/apis/iris-api-client';
 import { toast } from 'sonner';
 import { useI18n } from '@editor/hooks/usei18n';
-import { Webhook, Loader2, Check, Copy, RefreshCw } from 'lucide-react';
+import { Webhook, LoaderCircle as Loader2, Check, Copy, RefreshCw } from '@parallax-ai/icons/react';
 import { ConfirmModal } from '../../../common/ConfirmModal';
 
 export function WebhookUrlSettings({ workflowId }: { workflowId: string }) {

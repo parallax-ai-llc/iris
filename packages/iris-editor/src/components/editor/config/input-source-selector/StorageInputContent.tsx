@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { cn } from '@editor/lib/convert/string';
-import { HardDrive, X } from 'lucide-react';
+import { HardDrive, X } from '@parallax-ai/icons/react';
 import StorageBrowserModal from '@editor/components/StorageBrowserModal';
 import { StorageFile } from '@editor/lib/apis/storage-api-client';
 import { PortType } from '../../../../constants/node-definitions';

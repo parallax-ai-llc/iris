@@ -2,7 +2,7 @@
 
 import { useMemo, useEffect } from 'react';
 import { cn } from '@editor/lib/convert/string';
-import { ChevronDown, Clock, AlertCircle } from 'lucide-react';
+import { ChevronDown, Clock, CircleAlert as AlertCircle } from '@parallax-ai/icons/react';
 import { useAgentStore } from '@editor/store/agent';
 import { useIrisEditorStore } from '@editor/store/iris-editor';
 

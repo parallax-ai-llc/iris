@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Plus, SlidersHorizontal, Bot, X } from 'lucide-react';
+import { Plus, SlidersHorizontal, Bot, X } from '@parallax-ai/icons/react';
 import { cn } from '@editor/lib/convert/string';
 import { useI18n } from '@editor/hooks/usei18n';
 import { useIrisEditorStore } from '@editor/store/iris-editor';

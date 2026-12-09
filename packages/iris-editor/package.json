@@ -28,7 +28,7 @@
     "@xyflow/react": "^12.10.1",
     "clsx": "^2.1.1",
     "iris-nodes": "workspace:*",
-    "lucide-react": "^0.539.0",
+    "@parallax-ai/icons": "^0.3.0",
     "nanoid": "^5.1.16",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.3.1",

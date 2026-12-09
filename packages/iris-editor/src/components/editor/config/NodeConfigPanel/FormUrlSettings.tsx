@@ -5,7 +5,7 @@ import { cn } from '@editor/lib/convert/string';
 import { irisApiClient, FormInfo } from '@editor/lib/apis/iris-api-client';
 import { toast } from 'sonner';
 import { useI18n } from '@editor/hooks/usei18n';
-import { ClipboardList, Loader2, Check, Copy, RefreshCw } from 'lucide-react';
+import { ClipboardList, LoaderCircle as Loader2, Check, Copy, RefreshCw } from '@parallax-ai/icons/react';
 import { ConfirmModal } from '../../../common/ConfirmModal';
 
 /**

@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@editor/lib/convert/string';
-import { Globe } from 'lucide-react';
+import { Globe } from '@parallax-ai/icons/react';
 import { PortType } from '../../../../constants/node-definitions';
 
 interface UrlInputContentProps {

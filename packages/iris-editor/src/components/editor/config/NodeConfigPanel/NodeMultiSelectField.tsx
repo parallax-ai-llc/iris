@@ -15,7 +15,7 @@
 
 import { useMemo } from 'react';
 import { cn } from '@editor/lib/convert/string';
-import { Check } from 'lucide-react';
+import { Check } from '@parallax-ai/icons/react';
 import { NODE_DEFINITIONS as SHARED_NODE_DEFINITIONS } from 'iris-nodes';
 import { useIrisEditorStore } from '@editor/store/iris-editor';
 import {

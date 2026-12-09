@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, X } from 'lucide-react';
+import { TriangleAlert as AlertTriangle, X } from '@parallax-ai/icons/react';
 import { cn } from '@editor/lib/convert/string';
 import { useI18n } from '@editor/hooks/usei18n';
 import { ConfirmDialogState } from '../types';

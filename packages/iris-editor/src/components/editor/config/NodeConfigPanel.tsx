@@ -22,7 +22,7 @@ import {
   Pencil,
   Check,
   Folder,
-} from 'lucide-react';
+} from '@parallax-ai/icons/react';
 import { StorageLocationPicker } from '../../media/StorageLocationPicker';
 import { useI18n } from '@editor/hooks/usei18n';
 import { END_FRAME_SUPPORTED_MODELS } from '../../media/media.constants';

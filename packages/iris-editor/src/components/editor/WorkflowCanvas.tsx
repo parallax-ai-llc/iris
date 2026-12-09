@@ -26,20 +26,20 @@ import {
   ZoomIn,
   ZoomOut,
   Maximize2,
-  Loader2,
+  LoaderCircle as Loader2,
   CheckCircle,
-  XCircle,
-  MousePointer2,
+  CircleX as XCircle,
+  MousePointer as MousePointer2,
   Hand,
   Hash,
-  Undo2,
-  Redo2,
+  Undo as Undo2,
+  Redo as Redo2,
   Sun,
   Moon,
   Minus,
   Plus,
   Workflow as WorkflowIcon,
-} from 'lucide-react';
+} from '@parallax-ai/icons/react';
 import type { EditorTheme } from '../../hooks/useEditorTheme';
 import { useExecutionPolling } from '../../hooks/useExecutionPolling';
 import { useI18n } from '@editor/hooks/usei18n';

@@ -23,7 +23,7 @@ import {
   Eye,
   Headphones,
   FileSearch,
-  ArrowUpCircle,
+  CircleArrowUp as ArrowUpCircle,
   Paintbrush,
   Expand,
   Palette,
@@ -31,7 +31,7 @@ import {
   Eraser,
   Film,
   Layers,
-  AudioWaveform,
+  AudioLines as AudioWaveform,
   Timer,
   GitBranch,
   Repeat,
@@ -71,18 +71,18 @@ import {
   ClipboardList,
   Inbox,
   AudioLines,
-  Speech,
+  UserVoice as Speech,
   MessageSquareText,
-  Sheet,
+  Table as Sheet,
   FileSpreadsheet,
   CodeXml,
   Rss,
   MessagesSquare,
   TriangleAlert,
   KeyRound,
-  Volume2,
-  type LucideIcon,
-} from 'lucide-react';
+  Volume as Volume2,
+  type IconComponent,
+} from '@parallax-ai/icons/react';
 import {
   NODE_DEFINITIONS as SHARED_NODE_DEFINITIONS,
   getVoicesForProvider as sharedGetVoicesForProvider,
@@ -104,12 +104,12 @@ export type ConfigFieldDefinition = SharedConfigFieldDefinition;
 
 // iris/-local NodeDefinition uses a Lucide component instead of an icon name.
 export interface NodeDefinition extends Omit<SharedNodeDefinition, 'iconName'> {
-  icon: LucideIcon;
+  icon: IconComponent;
 }
 
 // Map iconName → Lucide component. Add entries here when introducing nodes
 // whose iconName isn't yet mapped.
-const ICON_MAP: Record<string, LucideIcon> = {
+const ICON_MAP: Record<string, IconComponent> = {
   Zap, Clock, Webhook, Bell, MessageSquare, Image, Video, Mic, FileText,
   Eye, Headphones, FileSearch, ArrowUpCircle, Paintbrush, Expand, Palette,
   User, Eraser, Film, Layers, AudioWaveform, Timer, GitBranch, Repeat,
@@ -147,7 +147,7 @@ export const CATEGORY_COLORS: Record<NodeCategory, string> = {
   OUTPUT: 'teal',
 };
 
-export const CATEGORY_ICONS: Record<NodeCategory, LucideIcon> = {
+export const CATEGORY_ICONS: Record<NodeCategory, IconComponent> = {
   TRIGGER: Zap,
   GENERATOR: Image,
   ANALYZER: Eye,

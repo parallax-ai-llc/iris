@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle } from 'lucide-react';
+import { CircleAlert as AlertCircle } from '@parallax-ai/icons/react';
 import { useI18n } from '@editor/hooks/usei18n';
 import { useSeams } from '@editor/seams';
 

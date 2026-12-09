@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { cn } from '@editor/lib/convert/string';
-import { ChevronDown, Loader2, Search, X, Check, Zap, DollarSign, Lock } from 'lucide-react';
+import { ChevronDown, LoaderCircle as Loader2, Search, X, Check, Zap, DollarSign, Lock } from '@parallax-ai/icons/react';
 import { PROVIDER_OPTIONS, MODEL_OPTIONS } from '../../../constants/node-definitions';
 import { useAgentStore, AgentModel } from '@editor/store/agent';
 import { getProviderLogo, getProviderLogoStyle } from '../../../utils/provider-logos';

@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  AlertCircle,
+  CircleAlert as AlertCircle,
   ArrowLeft,
   Coins,
   Lock,
@@ -11,7 +11,7 @@ import {
   Square,
   Bot,
   MessageSquare,
-} from 'lucide-react';
+} from '@parallax-ai/icons/react';
 import { cn } from '@editor/lib/convert/string';
 import { useI18n } from '@editor/hooks/usei18n';
 import { Workflow as WorkflowType } from '@editor/lib/apis/iris-api-client';

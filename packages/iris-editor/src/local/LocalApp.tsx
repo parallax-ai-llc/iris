@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Workflow as WorkflowIcon, Plus, Trash2 } from 'lucide-react';
+import { Workflow as WorkflowIcon, Plus, Trash as Trash2 } from '@parallax-ai/icons/react';
 import { IrisEditorProvider, type IrisEditorSeams } from '@editor/seams';
 import { IrisWorkflowEditor } from '@editor/IrisWorkflowEditor';
 import type { ModelsSeam } from '@editor/seams';

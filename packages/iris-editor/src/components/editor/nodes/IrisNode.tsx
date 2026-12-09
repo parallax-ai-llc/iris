@@ -11,18 +11,18 @@ import {
 } from '../../../constants/node-definitions';
 import { getDynamicOutputPorts, visibleInputPorts } from 'iris-nodes';
 import {
-  Trash2,
+  Trash as Trash2,
   Copy,
-  Loader2,
-  CheckCircle2,
+  LoaderCircle as Loader2,
+  CircleCheck as CheckCircle2,
   Clock,
-  AlertTriangle,
+  TriangleAlert as AlertTriangle,
   X,
   Eye,
   CircleSlash,
   SkipForward,
   RotateCw,
-} from 'lucide-react';
+} from '@parallax-ai/icons/react';
 import { categoryColorClasses, categoryPalette, portTypeColors } from './nodeColors';
 import { OutputPreviewTooltip, ErrorPreviewTooltip } from './NodeOutputPreview';
 

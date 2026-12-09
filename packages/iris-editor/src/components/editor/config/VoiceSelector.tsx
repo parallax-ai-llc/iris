@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { cn } from '@editor/lib/convert/string';
-import { ChevronDown, Volume2 } from 'lucide-react';
+import { ChevronDown, Volume as Volume2 } from '@parallax-ai/icons/react';
 import { getVoicesForProvider } from '../../../constants/node-definitions';
 
 interface VoiceSelectorProps {

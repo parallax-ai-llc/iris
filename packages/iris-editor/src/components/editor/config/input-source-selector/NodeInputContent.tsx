@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@editor/lib/convert/string';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown } from '@parallax-ai/icons/react';
 import { AvailableOutput } from './types';
 
 interface NodeInputContentProps {

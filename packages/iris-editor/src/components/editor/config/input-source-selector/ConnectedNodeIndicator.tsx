@@ -1,6 +1,6 @@
 'use client';
 
-import { Link } from 'lucide-react';
+import { Link } from '@parallax-ai/icons/react';
 
 interface ConnectedNodeIndicatorProps {
   nodeName: string;

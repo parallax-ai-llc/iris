@@ -2,7 +2,7 @@
 
 import { cn } from '@editor/lib/convert/string';
 import { ConfigFieldDefinition } from '../../../../constants/node-definitions';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown } from '@parallax-ai/icons/react';
 import { HeadersEditor } from './HeadersEditor';
 import { NodeMultiSelectField } from './NodeMultiSelectField';
 

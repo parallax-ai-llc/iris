@@ -8,7 +8,7 @@ import {
   NodeCategory,
   getNodeDefaultSettings,
 } from '../../constants/node-definitions';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search } from '@parallax-ai/icons/react';
 import { useI18n } from '@editor/hooks/usei18n';
 import { useIrisEditorStore } from '@editor/store/iris-editor';
 import { categoryPalette } from './nodes/nodeColors';

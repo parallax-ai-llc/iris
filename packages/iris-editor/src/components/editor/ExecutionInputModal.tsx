@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Upload, FileText, Image as ImageIcon, Play, Loader2 } from 'lucide-react';
+import { X, Upload, FileText, Image as ImageIcon, Play, LoaderCircle as Loader2 } from '@parallax-ai/icons/react';
 import { cn } from '@editor/lib/convert/string';
 
 type InputType = 'none' | 'text' | 'image' | 'file';

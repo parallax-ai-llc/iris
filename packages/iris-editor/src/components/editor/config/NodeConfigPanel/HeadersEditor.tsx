@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useRef, useEffect } from 'react';
 import { cn } from '@editor/lib/convert/string';
-import { Plus, Trash2, ChevronDown } from 'lucide-react';
+import { Plus, Trash as Trash2, ChevronDown } from '@parallax-ai/icons/react';
 import { useI18n } from '@editor/hooks/usei18n';
 import type { HeaderEntry } from '../../../../constants/node-definitions';
 

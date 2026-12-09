@@ -5,7 +5,7 @@ import { cn } from '@editor/lib/convert/string';
 import { useI18n } from '@editor/hooks/usei18n';
 import { PortType } from '../../../constants/node-definitions';
 import {
-  AlertTriangle,
+  TriangleAlert as AlertTriangle,
   X,
   Eye,
   Download,
@@ -13,7 +13,7 @@ import {
   Copy,
   ChevronLeft,
   ChevronRight,
-} from 'lucide-react';
+} from '@parallax-ai/icons/react';
 
 
 interface IterationWrapper {
