@@ -117,6 +117,24 @@ export const GOOGLE_MODELS: ModelInfo[] = [
     defaultParameters: { temperature: 0.7 },
   },
 
+  // ============ Video Generation Models (Gemini Omni) ============
+  // Interactions API. 720p output is 5,792 tokens/s at $12/1M, about $0.07/s
+  // (ai.google.dev/gemini-api/docs/pricing, checked 2026-12-09).
+  {
+    id: 'gemini-omni-1.2-flash',
+    name: 'Gemini Omni 1.2 Flash',
+    provider: 'google',
+    capabilities: ['text-to-video', 'image-to-video'],
+    inputTypes: ['text', 'image'],
+    outputTypes: ['video'],
+    constraints: {
+      maxVideoDuration: 15,
+      supportedDurations: [5, 10, 15],
+      supportedAspectRatios: ['16:9', '9:16'],
+    },
+    pricing: { unit: 'second', inputCost: 0, outputCost: 0.07, currency: 'USD' },
+  },
+
   // ============ Video Generation Models (Veo) ============
   {
     id: 'veo-3.1-generate-001',

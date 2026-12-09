@@ -49,6 +49,14 @@ const KLING_3_MAX_SECONDS = 15;
 /** Aspect ratios fal's Kling 3.0 text-to-video accepts. */
 const KLING_3_ASPECT_RATIOS = ['16:9', '9:16', '1:1'];
 
+/** Catalog/model id for Kling 4.0 (fal kling/v4/*). */
+const KLING_4_MODEL_ID = 'kling-4.0';
+/** Kling 4.0 takes an integer duration from 3 to 30 seconds. */
+const KLING_4_MIN_SECONDS = 3;
+const KLING_4_MAX_SECONDS = 30;
+/** Aspect ratios sent to Kling 4.0 text-to-video (fal default 16:9). */
+const KLING_4_ASPECT_RATIOS = ['16:9', '9:16', '1:1'];
+
 /**
  * fal FLUX endpoints take `image_size` as a preset name (square_hd,
  * landscape_16_9, …), not a ratio. Nodes store ratios like '16:9', which fal
@@ -242,6 +250,32 @@ export class FalAdapter extends BaseProviderAdapter {
         unit: 'second',
         inputCost: 0,
         outputCost: 0.084,
+        currency: 'USD',
+      },
+      defaultParameters: {
+        duration: 5,
+      },
+    },
+    // Kling 4.0 via fal.ai: $0.157/s at 720p, $0.235/s at 1080p, $0.549/s at
+    // 4K; HDR adds more (fal.ai/models/kling/v4/image-to-video, checked
+    // 2026-12-09). buildVideoInput pins 1080p SDR, so $0.235/s covers it.
+    {
+      id: KLING_4_MODEL_ID,
+      name: 'Kling 4.0',
+      provider: 'fal',
+      capabilities: ['text-to-video', 'image-to-video'],
+      inputTypes: ['text', 'image'],
+      outputTypes: ['video'],
+      constraints: {
+        maxVideoDuration: KLING_4_MAX_SECONDS,
+        supportedDurations: [5, 10, 15, 30],
+        supportedFormats: ['mp4'],
+        supportedAspectRatios: KLING_4_ASPECT_RATIOS,
+      },
+      pricing: {
+        unit: 'second',
+        inputCost: 0,
+        outputCost: 0.235,
         currency: 'USD',
       },
       defaultParameters: {
@@ -1085,6 +1119,12 @@ export class FalAdapter extends BaseProviderAdapter {
       return `fal-ai/kling-video/v3/standard/${mode}`;
     }
 
+    if (model === KLING_4_MODEL_ID) {
+      return isImageToVideo
+        ? 'kling/v4/image-to-video'
+        : 'kling/v4/text-to-video';
+    }
+
     // Wan 3.0 lives under fal's alibaba/ namespace, not fal-ai/.
     if (model === WAN_3_MODEL_ID) {
       return isImageToVideo
@@ -1163,6 +1203,29 @@ export class FalAdapter extends BaseProviderAdapter {
         input.negative_prompt = parameters.negativePrompt;
       }
       input.generate_audio = false;
+      return input;
+    }
+
+    // Kling 4.0 names its frames start_image_url / end_image_url and takes an
+    // integer duration 3..30. Resolution is pinned to 1080p SDR so the
+    // catalog's $0.235/s rate covers every call; aspect_ratio applies to
+    // text-to-video only (fal.ai/models/kling/v4/*/api, checked 2026-12-09).
+    if (model === KLING_4_MODEL_ID) {
+      if (imageUrl) {
+        input.start_image_url = imageUrl;
+        if (endImageUrl) input.end_image_url = endImageUrl;
+      } else {
+        const ar = parameters.aspectRatio as string | undefined;
+        input.aspect_ratio =
+          ar && KLING_4_ASPECT_RATIOS.includes(ar) ? ar : '16:9';
+      }
+      const seconds = Math.round(Number(parameters.duration) || 5);
+      input.duration = Math.min(
+        KLING_4_MAX_SECONDS,
+        Math.max(KLING_4_MIN_SECONDS, seconds)
+      );
+      input.resolution = '1080p';
+      input.hdr = false;
       return input;
     }
 

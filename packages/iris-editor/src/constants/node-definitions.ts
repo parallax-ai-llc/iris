@@ -167,6 +167,8 @@ export const PROVIDER_OPTIONS = [
   { value: 'google', label: 'Google AI' },
   { value: 'xai', label: 'xAI (Grok)' },
   { value: 'stability', label: 'Stability AI' },
+  { value: 'bfl', label: 'Black Forest Labs' },
+  { value: 'ideogram', label: 'Ideogram' },
   { value: 'runway', label: 'Runway ML' },
   { value: 'kling', label: 'Kling AI' },
   { value: 'fal', label: 'Fal.ai' },
@@ -216,17 +218,26 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
   },
   'text-to-image': {
     openai: [
+      { value: 'gpt-image-2.6-sunburst', label: 'GPT Image 2.6 Sunburst' },
+      { value: 'gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare' },
       { value: 'gpt-image-2.5-sunburst', label: 'GPT Image 2.5 Sunburst' },
       { value: 'gpt-image-2.5-flare', label: 'GPT Image 2.5 Flare' },
       { value: 'gpt-image-2', label: 'GPT Image 2' },
     ],
     google: [
+      { value: 'gemini-nano-banana-3', label: 'Nano Banana 3' },
       { value: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1' },
       { value: 'gemini-3-pro-image', label: 'Gemini 3 Pro Image' },
       { value: 'gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image' },
     ],
     xai: [
       { value: 'grok-imagine-image-2.0', label: 'Grok Imagine Image 2.0' },
+    ],
+    bfl: [
+      { value: 'flux-3.1-image', label: 'FLUX 3.1 Image' },
+    ],
+    ideogram: [
+      { value: 'ideogram-4.6', label: 'Ideogram 4.6' },
     ],
     stability: [
       { value: 'sd3.5-large', label: 'SD 3.5 Large' },
@@ -247,12 +258,20 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
   },
   'image-to-image': {
     openai: [
+      { value: 'gpt-image-2.6-sunburst', label: 'GPT Image 2.6 Sunburst' },
+      { value: 'gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare' },
       { value: 'gpt-image-2.5-sunburst', label: 'GPT Image 2.5 Sunburst' },
       { value: 'gpt-image-2.5-flare', label: 'GPT Image 2.5 Flare' },
     ],
     google: [
       { value: 'gemini-3-pro-image', label: 'Gemini 3 Pro Image' },
       { value: 'gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image' },
+    ],
+    bfl: [
+      { value: 'flux-3.1-image', label: 'FLUX 3.1 Image' },
+    ],
+    ideogram: [
+      { value: 'ideogram-4.6', label: 'Ideogram 4.6' },
     ],
     stability: [
       { value: 'sd3.5-large', label: 'SD 3.5 Large' },
@@ -278,6 +297,7 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
     // Kling runs through Replicate (see mapKlingModelToReplicate), Kling 3.0
     // through fal (KLING_FAL_MODELS).
     kling: [
+      { value: 'kling-4.0', label: 'Kling 4.0' },
       { value: 'kling-3.0', label: 'Kling 3.0' },
       { value: 'kling-2.6', label: 'Kling 2.6' },
       { value: 'kling-2.5-turbo', label: 'Kling 2.5 Turbo Pro' },
@@ -285,6 +305,7 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
       { value: 'kling-2.0', label: 'Kling 2.0' },
     ],
     google: [
+      { value: 'gemini-omni-1.2-flash', label: 'Gemini Omni 1.2 Flash' },
       { value: 'veo-3.1-generate-001', label: 'Veo 3.1' },
     ],
     fal: [
@@ -300,7 +321,11 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
     ],
   },
   'image-to-video': {
+    google: [
+      { value: 'gemini-omni-1.2-flash', label: 'Gemini Omni 1.2 Flash' },
+    ],
     kling: [
+      { value: 'kling-4.0', label: 'Kling 4.0' },
       { value: 'kling-3.0', label: 'Kling 3.0' },
       { value: 'kling-2.6', label: 'Kling 2.6' },
       { value: 'kling-2.5-turbo', label: 'Kling 2.5 Turbo Pro' },

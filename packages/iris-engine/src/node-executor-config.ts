@@ -128,7 +128,7 @@ export function mapKlingModelToReplicate(modelId: string): string {
  * Kling models served by fal instead of Replicate. fal's Kling 3.0 Standard
  * costs half of Replicate's kwaivgi/kling-v3-video for the same output.
  */
-export const KLING_FAL_MODELS: readonly string[] = ['kling-3.0'];
+export const KLING_FAL_MODELS: readonly string[] = ['kling-3.0', 'kling-4.0'];
 
 /** Whether a Kling model routes to the fal adapter (model id kept as is). */
 export function isKlingModelOnFal(modelId: string): boolean {

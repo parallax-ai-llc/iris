@@ -22,6 +22,23 @@ import {
 } from './response-builder.js';
 import { mediaInputToBuffer, mapAspectRatio } from './media-utils.js';
 
+/** Catalog/model id for Ideogram 4.6 (v2 endpoint `ideogram-4-6`). */
+const IDEOGRAM_46_MODEL_ID = 'ideogram-4.6';
+
+/**
+ * Exact 2K sizes for Ideogram 4.6: both sides multiples of 32 and at most
+ * 2048x2048 pixels in total, so every request bills at the 2K tier.
+ */
+const IDEOGRAM_46_SIZES: Record<string, string> = {
+  '1:1': '2048x2048',
+  '16:9': '2720x1536',
+  '9:16': '1536x2720',
+  '4:3': '2368x1760',
+  '3:4': '1760x2368',
+  '3:2': '2496x1664',
+  '2:3': '1664x2496',
+};
+
 export class IdeogramAdapter extends BaseProviderAdapter {
   readonly name: ProviderName = 'ideogram';
   protected baseUrl = 'https://api.ideogram.ai';
@@ -33,6 +50,30 @@ export class IdeogramAdapter extends BaseProviderAdapter {
   ];
 
   readonly models: ModelInfo[] = [
+    // Ideogram 4.6 (POST /v2/image/generate/ideogram-4-6, multipart). Medium
+    // quality is $0.06 per image up to 2K (developer.ideogram.ai/v2/
+    // ideogram-api/models, checked 2026-12-09). The adapter always asks for
+    // medium quality at or under 2K.
+    {
+      id: IDEOGRAM_46_MODEL_ID,
+      name: 'Ideogram 4.6',
+      provider: 'ideogram',
+      capabilities: ['text-to-image', 'image-to-image'],
+      inputTypes: ['text', 'image'],
+      outputTypes: ['image'],
+      constraints: {
+        maxImageSize: 2720,
+        supportedFormats: ['png', 'jpeg', 'webp'],
+        supportedAspectRatios: Object.keys(IDEOGRAM_46_SIZES),
+      },
+      pricing: {
+        unit: 'image',
+        inputCost: 0,
+        outputCost: 0.06,
+        currency: 'USD',
+      },
+      defaultParameters: { aspectRatio: '1:1' },
+    },
     {
       id: 'ideogram-3.0',
       name: 'Ideogram 3.0',
@@ -136,9 +177,13 @@ export class IdeogramAdapter extends BaseProviderAdapter {
 
       switch (request.capability) {
         case 'text-to-image':
-          return this.textToImage(request, startTime);
+          return request.model === IDEOGRAM_46_MODEL_ID
+            ? this.generateV46(request, startTime)
+            : this.textToImage(request, startTime);
         case 'image-to-image':
-          return this.imageRemix(request, startTime);
+          return request.model === IDEOGRAM_46_MODEL_ID
+            ? this.generateV46(request, startTime)
+            : this.imageRemix(request, startTime);
         case 'image-upscale':
           return this.imageUpscale(request, startTime);
         default:
@@ -265,6 +310,127 @@ export class IdeogramAdapter extends BaseProviderAdapter {
     return ResponseBuilder.success()
       .outputs(outputs)
       .usage({ units: numImages, estimatedCost })
+      .rawResponse(responseData)
+      .metadata(this.name, request.model, startTime)
+      .build();
+  }
+
+  /**
+   * Ideogram 4.6 generate and edit. One multipart endpoint takes both: source
+   * images go in `images` (the first is edited). Quality is pinned to medium
+   * and the size to 2K so the catalog price covers every call.
+   */
+  private async generateV46(
+    request: AIRequest,
+    startTime: number
+  ): Promise<AIResponse> {
+    const { prompt, inputImage, inputImages = [], parameters = {} } = request;
+    const sources = (inputImage ? [inputImage] : []).concat(inputImages);
+
+    if (request.capability === 'image-to-image' && sources.length === 0) {
+      const validationError = InputValidator.requireImage(
+        request,
+        this.name,
+        startTime
+      );
+      if (validationError) return validationError;
+    }
+
+    const formData = new FormData();
+    formData.append(
+      'prompt',
+      prompt || (sources.length > 0 ? 'Edit this image' : '')
+    );
+    formData.append('quality', 'medium');
+    const size = IDEOGRAM_46_SIZES[String(parameters.aspectRatio || '')];
+    formData.append('size', size || 'auto_2k');
+    const magic = String(parameters.magicPrompt || 'auto').toLowerCase();
+    formData.append(
+      'magic_prompt',
+      magic === 'on' || magic === 'off' ? magic : 'auto'
+    );
+    formData.append('num_images', String(parameters.numOutputs || 1));
+    if (parameters.seed !== undefined) {
+      formData.append('seed', String(parameters.seed));
+    }
+    if (
+      parameters.background === 'transparent' ||
+      parameters.background === 'opaque'
+    ) {
+      formData.append('background', parameters.background);
+    }
+
+    for (const [index, source] of sources.slice(0, 5).entries()) {
+      const { buffer, mimeType } = await mediaInputToBuffer(source);
+      const blob = new Blob([buffer as unknown as BlobPart], { type: mimeType });
+      const extension = mimeType.split('/')[1] || 'png';
+      formData.append('images', blob, `image-${index}.${extension}`);
+    }
+
+    const response = await abortableFetch(
+      `${this.baseUrl}/v2/image/generate/ideogram-4-6`,
+      {
+        method: 'POST',
+        headers: { 'Api-Key': this.credentials!.apiKey! },
+        body: formData,
+      }
+    );
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      let errorMessage = `Ideogram 4.6 API error: ${response.status}`;
+      try {
+        const errorJson = JSON.parse(errorText);
+        errorMessage =
+          errorJson.error || errorJson.message || errorJson.detail || errorMessage;
+      } catch {
+        errorMessage = `${errorMessage} - ${errorText}`;
+      }
+      return ResponseBuilder.apiError(
+        this.name,
+        response.status,
+        errorMessage,
+        request.model,
+        startTime
+      );
+    }
+
+    const responseData = (await response.json()) as {
+      generation_id?: string;
+      data?: Array<{
+        url?: string | null;
+        prompt: string;
+        resolution: string;
+        is_image_safe: boolean;
+        seed: number;
+      }>;
+    };
+
+    const outputs: GeneratedOutput[] = [];
+    for (const item of responseData.data || []) {
+      if (!item.url || !item.is_image_safe) continue;
+      const [width, height] = (item.resolution || '2048x2048')
+        .split('x')
+        .map(Number);
+      outputs.push(
+        OutputBuilder.image({
+          url: item.url,
+          width,
+          height,
+          mimeType: 'image/png',
+          format: 'png',
+          metadata: { seed: item.seed, prompt: item.prompt },
+        })
+      );
+    }
+
+    const numImages = responseData.data?.length || 0;
+    return ResponseBuilder.success()
+      .outputs(outputs)
+      .usage({
+        units: numImages,
+        estimatedCost: CostCalculator.forImages(0.06, numImages),
+      })
       .rawResponse(responseData)
       .metadata(this.name, request.model, startTime)
       .build();

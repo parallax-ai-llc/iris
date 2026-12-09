@@ -22,6 +22,9 @@ import {
 import { mediaInputToUrl } from './media-utils.js';
 
 /** BFL API response types */
+/** Catalog/model id and BFL endpoint for FLUX 3.1 Image. */
+const FLUX_31_IMAGE_MODEL_ID = 'flux-3.1-image';
+
 interface BflTaskResponse {
   id: string;
   polling_url: string;
@@ -32,6 +35,8 @@ interface BflResultResponse {
   status:
     | 'Ready'
     | 'Pending'
+    | 'Reasoning'
+    | 'Generating'
     | 'Task not found'
     | 'Request Moderated'
     | 'Content Moderated'
@@ -52,6 +57,41 @@ export class BflAdapter extends BaseProviderAdapter {
   readonly capabilities: AICapability[] = ['text-to-image', 'image-to-image'];
 
   readonly models: ModelInfo[] = [
+    // FLUX 3.1 Image (POST /v1/flux-3.1-image). Takes width/height or presets,
+    // up to 10 reference `images`, `mode` quality|fast; no seed or guidance.
+    // Quality mode list price: $0.03 1K, $0.042 1.5K, $0.06 2K
+    // (bfl.ai/pricing, checked 2026-12-09). The adapter renders at most
+    // 1280x960, billed at the 1.5K tier.
+    {
+      id: FLUX_31_IMAGE_MODEL_ID,
+      name: 'FLUX 3.1 Image',
+      provider: 'bfl',
+      capabilities: ['text-to-image', 'image-to-image'],
+      inputTypes: ['text', 'image'],
+      outputTypes: ['image'],
+      constraints: {
+        maxImageSize: 1440,
+        supportedFormats: ['png', 'jpeg'],
+        supportedAspectRatios: [
+          '1:1',
+          '16:9',
+          '9:16',
+          '4:3',
+          '3:4',
+          '21:9',
+          '9:21',
+        ],
+      },
+      pricing: {
+        unit: 'image',
+        inputCost: 0,
+        outputCost: 0.042,
+        currency: 'USD',
+      },
+      defaultParameters: {
+        numOutputs: 1,
+      },
+    },
     // FLUX 2 Models
     {
       id: 'flux-2-pro',
@@ -339,6 +379,7 @@ export class BflAdapter extends BaseProviderAdapter {
       'flux-1-pro': 'flux-pro-1.1',
       'flux-1.1-pro': 'flux-pro-1.1',
       // FLUX 2 aliases
+      'flux-3.1': FLUX_31_IMAGE_MODEL_ID,
       'flux-2': 'flux-2-pro',
       'flux2-pro': 'flux-2-pro',
       'flux2-max': 'flux-2-max',
@@ -371,11 +412,10 @@ export class BflAdapter extends BaseProviderAdapter {
       // Build request payload
       const modelInfo = this.getModelInfo(model);
       const maxImageSize = modelInfo?.constraints?.maxImageSize || 1440;
-      const payload = this.buildTextToImagePayload(
-        prompt!,
-        parameters,
-        maxImageSize
-      );
+      const payload =
+        model === FLUX_31_IMAGE_MODEL_ID
+          ? this.buildFlux31Payload(prompt!, parameters, maxImageSize)
+          : this.buildTextToImagePayload(prompt!, parameters, maxImageSize);
 
       // Submit task
       const taskResponse = await abortableFetch(`${this.baseUrl}/${model}`, {
@@ -464,9 +504,11 @@ export class BflAdapter extends BaseProviderAdapter {
   ): Promise<AIResponse> {
     const { prompt, inputImage, parameters = {} } = request;
     // Use Kontext models for image-to-image
-    const requestedModel = request.model?.includes('kontext')
-      ? request.model
-      : 'flux-kontext-pro';
+    const requestedModel =
+      request.model?.includes('kontext') ||
+      request.model === FLUX_31_IMAGE_MODEL_ID
+        ? request.model
+        : 'flux-kontext-pro';
     const model = this.mapModelToEndpoint(requestedModel);
 
     // Validate inputs
@@ -484,12 +526,20 @@ export class BflAdapter extends BaseProviderAdapter {
       // Build request payload for Kontext
       const modelInfo = this.getModelInfo(model);
       const maxImageSize = modelInfo?.constraints?.maxImageSize || 1440;
-      const payload = this.buildKontextPayload(
-        prompt || 'Edit this image',
-        imageUrl,
-        parameters,
-        maxImageSize
-      );
+      const payload =
+        model === FLUX_31_IMAGE_MODEL_ID
+          ? this.buildFlux31Payload(
+              prompt || 'Edit this image',
+              parameters,
+              maxImageSize,
+              imageUrl
+            )
+          : this.buildKontextPayload(
+              prompt || 'Edit this image',
+              imageUrl,
+              parameters,
+              maxImageSize
+            );
 
       // Submit task
       const taskResponse = await abortableFetch(`${this.baseUrl}/${model}`, {
@@ -611,6 +661,34 @@ export class BflAdapter extends BaseProviderAdapter {
       payload.output_format = parameters.outputFormat;
     }
 
+    return payload;
+  }
+
+  /**
+   * Build payload for FLUX 3.1 Image. It has no seed, guidance or steps, and
+   * takes source images as `images`. Mode stays `quality`, the rate the
+   * catalog charges.
+   */
+  private buildFlux31Payload(
+    prompt: string,
+    parameters: Record<string, unknown>,
+    maxImageSize: number,
+    imageUrl?: string
+  ): Record<string, unknown> {
+    const dimensions = this.aspectRatioToDimensions(
+      (parameters.aspectRatio as string) || '1:1',
+      maxImageSize
+    );
+    const payload: Record<string, unknown> = {
+      prompt,
+      width: dimensions.width,
+      height: dimensions.height,
+      mode: 'quality',
+    };
+    if (imageUrl) payload.images = [imageUrl];
+    if (parameters.outputFormat === 'png' || parameters.outputFormat === 'jpeg') {
+      payload.output_format = parameters.outputFormat;
+    }
     return payload;
   }
 

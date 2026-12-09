@@ -43,6 +43,15 @@ import {
   resolveGeminiTtsVoice,
 } from './google-tts.js';
 
+/** Gemini Omni video models, served by the Interactions API (not Vertex Veo). */
+const OMNI_VIDEO_MODELS = new Set(['gemini-omni-1.2-flash']);
+/** Omni renders 3 to 15 seconds; a first + last frame pair allows 10 at most. */
+const OMNI_MIN_SECONDS = 3;
+const OMNI_MAX_SECONDS = 15;
+const OMNI_MAX_SECONDS_WITH_END_FRAME = 10;
+/** Omni 720p output, about $0.07 per second (catalog rate). */
+const OMNI_COST_PER_SECOND = 0.07;
+
 export class GoogleAdapter extends BaseProviderAdapter {
   readonly name: ProviderName = 'google';
   protected baseUrl = 'https://generativelanguage.googleapis.com/v1beta';
@@ -101,9 +110,13 @@ export class GoogleAdapter extends BaseProviderAdapter {
         case 'inpaint':
           return this.inpaint(request, startTime);
         case 'text-to-video':
-          return this.textToVideo(request, startTime);
+          return request.model && OMNI_VIDEO_MODELS.has(request.model)
+            ? this.omniVideo(request, startTime)
+            : this.textToVideo(request, startTime);
         case 'image-to-video':
-          return this.imageToVideo(request, startTime);
+          return request.model && OMNI_VIDEO_MODELS.has(request.model)
+            ? this.omniVideo(request, startTime)
+            : this.imageToVideo(request, startTime);
         case 'text-to-text':
         case 'image-analysis':
           return this.textToText(request, startTime);
@@ -1164,6 +1177,138 @@ Do NOT modify facial features or hairstyle.`;
       .outputs([OutputBuilder.text(text)])
       .usage({ inputTokens, outputTokens, totalTokens, estimatedCost })
       .rawResponse(data)
+      .metadata(this.name, request.model, startTime)
+      .build();
+  }
+
+  /**
+   * Gemini Omni video through the Interactions API (POST /interactions). The
+   * call is synchronous and returns the video inline as base64 in the
+   * model_output step. Resolution is pinned to 720p, which keeps the clip
+   * inline (under 4MB) and matches the catalog's per-second rate.
+   * https://ai.google.dev/gemini-api/docs/omni
+   */
+  private async omniVideo(
+    request: AIRequest,
+    startTime: number
+  ): Promise<AIResponse> {
+    const { prompt, inputImage, inputImages = [], parameters = {} } = request;
+    const model = request.model!;
+    const frames = (inputImage ? [inputImage] : []).concat(inputImages);
+
+    if (request.capability === 'image-to-video' && frames.length === 0) {
+      const validationError = InputValidator.requireImage(
+        request,
+        this.name,
+        startTime
+      );
+      if (validationError) return validationError;
+    }
+
+    const maxSeconds =
+      frames.length >= 2 ? OMNI_MAX_SECONDS_WITH_END_FRAME : OMNI_MAX_SECONDS;
+    const duration = Math.min(
+      maxSeconds,
+      Math.max(
+        OMNI_MIN_SECONDS,
+        Math.round(Number(parameters.duration) || 10)
+      )
+    );
+    const aspectRatio = parameters.aspectRatio === '9:16' ? '9:16' : '16:9';
+
+    const input: Array<Record<string, unknown>> = [];
+    for (const frame of frames.slice(0, 2)) {
+      const media = await mediaInputToBase64(frame);
+      input.push({ type: 'image', data: media.base64, mime_type: media.mimeType });
+    }
+    input.push({ type: 'text', text: prompt || '' });
+
+    const response = await abortableFetch(`${this.baseUrl}/interactions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': this.credentials!.apiKey!,
+      },
+      body: JSON.stringify({
+        model,
+        input,
+        response_format: {
+          type: 'video',
+          aspect_ratio: aspectRatio,
+          resolution: '720p',
+          duration: `${duration}s`,
+        },
+        store: false,
+        stream: false,
+        background: false,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      return ResponseBuilder.apiError(
+        this.name,
+        response.status,
+        JSON.stringify(errorData),
+        request.model,
+        startTime
+      );
+    }
+
+    const data = (await response.json()) as {
+      status?: string;
+      steps?: Array<{
+        type?: string;
+        content?: Array<{
+          type?: string;
+          data?: string;
+          uri?: string;
+          mime_type?: string;
+        }>;
+      }>;
+    };
+
+    const outputs: GeneratedOutput[] = [];
+    for (const step of data.steps || []) {
+      if (step.type !== 'model_output') continue;
+      for (const part of step.content || []) {
+        if (part.type !== 'video') continue;
+        if (part.data) {
+          outputs.push(
+            OutputBuilder.video({
+              base64: part.data,
+              duration,
+              mimeType: part.mime_type || 'video/mp4',
+            })
+          );
+        } else if (part.uri) {
+          outputs.push(
+            OutputBuilder.video({
+              url: part.uri,
+              duration,
+              mimeType: part.mime_type || 'video/mp4',
+            })
+          );
+        }
+      }
+    }
+
+    if (outputs.length === 0) {
+      return ResponseBuilder.emptyResponse(
+        'video',
+        this.name,
+        request.model,
+        startTime,
+        data
+      );
+    }
+
+    return ResponseBuilder.success()
+      .outputs(outputs)
+      .usage({
+        units: duration,
+        estimatedCost: CostCalculator.forVideo(OMNI_COST_PER_SECOND, duration),
+      })
       .metadata(this.name, request.model, startTime)
       .build();
   }
