@@ -33,6 +33,9 @@ export interface LocalGeneratorOptions {
   dataDir: string;
   store: LocalWorkflowStore;
   getPublicBaseUrl: () => string;
+  /** Ports of the engine's own API, kept off limits to workflows
+   *  (engine-self-guard.ts). Default: the port of `getPublicBaseUrl()`. */
+  getEnginePorts?: () => readonly number[];
   userId?: string;
 }
 
@@ -43,6 +46,7 @@ export function createLocalGenerator(
     dataDir: opts.dataDir,
     store: opts.store,
     getPublicBaseUrl: opts.getPublicBaseUrl,
+    getEnginePorts: opts.getEnginePorts,
     userId: opts.userId,
   });
   const executor = new NodeExecutor(host);

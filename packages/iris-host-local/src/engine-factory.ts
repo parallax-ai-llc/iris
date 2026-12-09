@@ -17,6 +17,9 @@ export interface CreateLocalEngineOptions {
   dataDir: string;
   /** Lazily-resolved base URL of the local server (for public media URLs). */
   getPublicBaseUrl: () => string;
+  /** Ports of the engine's own API, kept off limits to workflows
+   *  (engine-self-guard.ts). Default: the port of `getPublicBaseUrl()`. */
+  getEnginePorts?: () => readonly number[];
   /** Constant single-user id (default "local"). */
   userId?: string;
   /** Run record store (default: one JSON file per run). */
@@ -42,6 +45,7 @@ export function createLocalWorkflowEngine(
     dataDir: opts.dataDir,
     store,
     getPublicBaseUrl: opts.getPublicBaseUrl,
+    getEnginePorts: opts.getEnginePorts,
     userId: opts.userId,
   });
   if (opts.allowInlineFallback === false) {

@@ -3,7 +3,11 @@
  * Common utilities for handling images, videos, and audio across all adapters
  */
 
-import { abortableFetch } from '../abort-scope.js';
+import {
+  DEFAULT_MEDIA_FETCH_TIMEOUT_MS,
+  DEFAULT_MEDIA_MAX_RESPONSE_BYTES,
+} from '../media-source.js';
+import { currentHttpPolicy, safeHttpFetchBuffer } from '../safe-http.js';
 import { MediaInput } from '../types.js';
 
 // ============================================================
@@ -88,25 +92,42 @@ export function detectMimeTypeFromBase64(base64: string): string {
 // ============================================================
 
 /**
- * Fetch a URL and return as base64
+ * Fetch a URL and return as base64.
+ *
+ * Media inputs can be user-supplied URLs, so this goes through the engine's
+ * guarded fetch with the ambient host policy (`currentHttpPolicy`, installed
+ * by `NodeExecutor.execute`; strict outside a node run): the connected address
+ * is checked, redirects are re-checked, and deadline and size are capped.
  */
 export async function fetchAsBase64(url: string): Promise<FetchedMedia> {
-  const response = await abortableFetch(url);
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch: ${response.status} ${response.statusText}`
-    );
+  if (url.startsWith('data:')) return withBuffer(parseDataUri(url));
+  const policy = currentHttpPolicy();
+  const response = await safeHttpFetchBuffer(
+    url,
+    { method: 'GET', headers: {} },
+    {
+      ...policy,
+      timeoutMs: policy?.timeoutMs ?? DEFAULT_MEDIA_FETCH_TIMEOUT_MS,
+      maxResponseBytes:
+        policy?.maxResponseBytes ?? DEFAULT_MEDIA_MAX_RESPONSE_BYTES,
+    }
+  );
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error(`Failed to fetch: ${response.status}`);
   }
 
-  const contentType =
-    response.headers.get('content-type') || 'application/octet-stream';
-  const buffer = Buffer.from(await response.arrayBuffer());
+  const contentType = response.contentType || 'application/octet-stream';
+  const buffer = response.body;
 
   return {
     base64: buffer.toString('base64'),
     mimeType: contentType,
     buffer,
   };
+}
+
+function withBuffer(parsed: ParsedMedia): FetchedMedia {
+  return { ...parsed, buffer: Buffer.from(parsed.base64, 'base64') };
 }
 
 // ============================================================

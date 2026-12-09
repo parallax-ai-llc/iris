@@ -40,9 +40,13 @@ async function withServer(opts, fn) {
   }
 }
 
-const listWorkflows = async app =>
+const listWorkflows = async (app, token) =>
   (
-    await app.inject({ method: 'GET', url: '/api/iris/workflows', headers: { host: HOST } })
+    await app.inject({
+      method: 'GET',
+      url: '/api/iris/workflows',
+      headers: token ? { host: HOST, 'x-iris-daemon-token': token } : { host: HOST },
+    })
   ).json().workflows;
 
 describe('npx iris-flow (no token): Host + Origin checks', () => {
@@ -180,7 +184,7 @@ describe('desktop daemon (accessToken): browser requests need the per-launch tok
         payload: { name: 'from a sandboxed iframe' },
       });
       assert.equal(res.statusCode, 401);
-      assert.equal((await listWorkflows(app)).length, 0);
+      assert.equal((await listWorkflows(app, TOKEN)).length, 0);
     });
   });
 
@@ -244,8 +248,47 @@ describe('desktop daemon (accessToken): browser requests need the per-launch tok
         headers: { host: HOST, 'content-type': 'application/json' },
         payload: { keys: { OPENAI_API_KEY: 'sk-attacker' } },
       });
-      assert.equal(denied.statusCode, 403);
+      // The access guard now refuses tokenless API calls before the route's own
+      // token check (403) runs.
+      assert.equal(denied.statusCode, 401);
       assert.notEqual(process.env.OPENAI_API_KEY, 'sk-attacker');
+    });
+  });
+});
+
+describe('desktop daemon (accessToken): tokenless non-browser clients read media only', () => {
+  const server = { accessToken: TOKEN, runtimeKeyToken: TOKEN };
+
+  test('refuses a tokenless non-browser read of the workflow API (what a workflow HTTP node sends)', async () => {
+    await withServer({ server }, async app => {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/iris/workflows',
+        // Node fetch / undici: no Origin, no Sec-Fetch-Site.
+        headers: { host: HOST, 'sec-fetch-mode': 'cors', 'user-agent': 'node' },
+      });
+      assert.equal(res.statusCode, 401);
+    });
+  });
+
+  test('still lets tokenless clients read media routes, but not via dot segments', async () => {
+    await withServer({ server }, async app => {
+      const media = await app.inject({
+        method: 'GET',
+        url: '/api/iris/assets/abc/download',
+        headers: { host: HOST },
+      });
+      assert.notEqual(media.statusCode, 401);
+      for (const url of ['/public/../api/iris/workflows', '/public/%2e%2e/api/iris/workflows']) {
+        const res = await app.inject({ method: 'GET', url, headers: { host: HOST } });
+        assert.equal(res.statusCode, 401, url);
+      }
+      const post = await app.inject({
+        method: 'POST',
+        url: '/api/iris/assets/abc/download',
+        headers: { host: HOST },
+      });
+      assert.equal(post.statusCode, 401);
     });
   });
 });

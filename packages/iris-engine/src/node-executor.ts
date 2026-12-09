@@ -3,7 +3,7 @@
  * Handles execution of individual nodes based on their type
  */
 
-import { abortableFetch, abortableSleep } from './abort-scope.js';
+import { abortableSleep } from './abort-scope.js';
 import type { HeaderEntry } from 'iris-nodes';
 import {
   NODE_DEFINITIONS as SHARED_NODE_DEFINITIONS,
@@ -39,7 +39,7 @@ import type {
   TokenUsageOpts,
 } from './node-host.js';
 import { requireStoredOutput } from './node-host.js';
-import { safeHttpFetch } from './safe-http.js';
+import { runWithHttpPolicy, safeHttpFetch } from './safe-http.js';
 import {
   GenerationError,
   generationErrorFromResponse,
@@ -154,9 +154,20 @@ export class NodeExecutor {
   }
 
   /**
-   * Execute a node and return the result
+   * Execute a node and return the result.
+   *
+   * The host's outbound-fetch policy is installed for everything the node
+   * awaits, so provider adapters that download user-supplied media URLs
+   * (`fetchAsBase64` in providers/media-utils.ts) apply the same SSRF policy
+   * as UTIL_HTTP_REQUEST without threading the host through every adapter.
    */
   async execute(input: NodeExecutionInput): Promise<NodeResult> {
+    return runWithHttpPolicy(this.host.http, () => this.executeWithPolicy(input));
+  }
+
+  private async executeWithPolicy(
+    input: NodeExecutionInput
+  ): Promise<NodeResult> {
     const { node, inputs, variables, context } = input;
     const startTime = Date.now();
 
@@ -3668,7 +3679,13 @@ export class NodeExecutor {
     const includeRawHtml = Boolean(
       settings.includeRawHtml ?? node.config.includeRawHtml
     );
-    return webScrape({ url, provider, waitForSelector, includeRawHtml });
+    return webScrape({
+      url,
+      provider,
+      waitForSelector,
+      includeRawHtml,
+      httpPolicy: this.host.http,
+    });
   }
 
   private async executeYoutubeTranscript(
@@ -4524,16 +4541,24 @@ export class NodeExecutor {
       throw new Error('GEN_VIDEO_SUBTITLE: video input is required');
     }
 
-    // Download video buffer
-    const response = await abortableFetch(videoUrl.value);
-    if (!response.ok) {
+    // Download the video through the guarded media fetch: the URL can be
+    // user input, so the connected address is checked (private / metadata
+    // addresses refused per host policy), redirects are re-checked, and the
+    // deadline and size are capped.
+    const fetched = await fetchMediaAsBuffer(
+      { type: 'url', value: videoUrl.value },
+      this.host.http
+    );
+    if ('error' in fetched) {
       throw new Error(
-        `GEN_VIDEO_SUBTITLE: failed to download video (${response.status})`
+        `GEN_VIDEO_SUBTITLE: failed to download video (${fetched.error})`
       );
     }
-    const arrayBuffer = await response.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    const mimeType = response.headers.get('content-type') ?? 'video/mp4';
+    const buffer = fetched.buffer;
+    const mimeType =
+      fetched.mimeType && fetched.mimeType !== 'application/octet-stream'
+        ? fetched.mimeType
+        : 'video/mp4';
 
     // Transcribe via the host (cloud uses OpenAI Whisper; the engine never
     // imports the OpenAI SDK itself).

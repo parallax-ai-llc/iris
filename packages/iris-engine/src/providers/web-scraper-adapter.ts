@@ -26,6 +26,7 @@
  */
 
 import { abortableFetch } from '../abort-scope.js';
+import { safeHttpFetchBuffer, type HttpRequestPolicy } from '../safe-http.js';
 
 // jsdom / @mozilla/readability / turndown are heavyweight, ESM-only deps used
 // only by the readability path. They are imported lazily inside
@@ -40,6 +41,10 @@ export interface WebScraperInput {
   provider: WebScraperProvider;
   waitForSelector?: string;
   includeRawHtml?: boolean;
+  /** Host outbound-fetch policy (`NodeExecutorHost.http`) for the
+   *  readability path, which fetches the URL from this machine. Omitted means
+   *  the strict cloud posture (private / reserved addresses refused). */
+  httpPolicy?: HttpRequestPolicy;
 }
 
 export interface WebScraperOutput {
@@ -73,7 +78,7 @@ export async function webScrape(
 async function scrapeWithReadability(
   input: WebScraperInput
 ): Promise<WebScraperOutput> {
-  const html = await fetchHtml(input.url);
+  const { html, finalUrl } = await fetchHtml(input.url, input.httpPolicy);
   // Lazy-load the DOM stack only when the readability path actually runs.
   // jsdom is heavyweight per-call — we instantiate it inside the scope so
   // GC reclaims it as soon as the function returns. The `url` option matters
@@ -84,7 +89,7 @@ async function scrapeWithReadability(
       import('@mozilla/readability'),
       import('turndown'),
     ]);
-  const dom = new JSDOM(html, { url: input.url });
+  const dom = new JSDOM(html, { url: finalUrl });
   const reader = new Readability(dom.window.document);
   const article = reader.parse();
 
@@ -110,21 +115,34 @@ async function scrapeWithReadability(
   };
 }
 
-async function fetchHtml(url: string): Promise<string> {
-  const response = await abortableFetch(url, {
-    // A friendly UA — many sites 403 default fetch UA.
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (compatible; ParallaxIris/1.0; +https://parallax.kr)',
-      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+/**
+ * Fetch the page through the engine's guarded fetch: the URL is user input
+ * and the HTML comes back as node output (`rawHtml`), so the address the
+ * socket connects to is checked (DNS rebinding included), every redirect hop
+ * is re-checked, and the deadline and body size are capped.
+ */
+async function fetchHtml(
+  url: string,
+  policy?: HttpRequestPolicy
+): Promise<{ html: string; finalUrl: string }> {
+  const response = await safeHttpFetchBuffer(
+    url,
+    {
+      method: 'GET',
+      // A friendly UA — many sites 403 default fetch UA.
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (compatible; ParallaxIris/1.0; +https://parallax.kr)',
+        Accept:
+          'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      },
     },
-  });
-  if (!response.ok) {
-    throw new Error(
-      `WEB_SCRAPER readability: ${response.status} ${response.statusText}`
-    );
+    policy
+  );
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error(`WEB_SCRAPER readability: ${response.status}`);
   }
-  return response.text();
+  return { html: response.body.toString('utf-8'), finalUrl: response.finalUrl };
 }
 
 // ─── jina r.jina.ai ───────────────────────────────────────────────────────

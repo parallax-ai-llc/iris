@@ -46,7 +46,9 @@ import {
   publicStoreFormat,
   safeHttpFetchBuffer,
 } from 'iris-engine';
+import type { HttpRequestPolicy } from 'iris-engine';
 import { ensureDir, readJsonOrNull, writeJson } from './fs-util.js';
+import { localHttpPolicy, portOfBaseUrl } from './engine-self-guard.js';
 import type { LocalWorkflowStore } from './local-workflow-store.js';
 
 export interface LocalNodeHostOptions {
@@ -63,6 +65,24 @@ export interface LocalNodeHostOptions {
    *  strict SSRF guard (e.g. when exposing the local host to others). The
    *  engine's timeout and response-size caps apply either way. */
   allowPrivateNetworkHttp?: boolean;
+  /** Ports the engine's own API listens on. Workflows may not call them
+   *  (media routes excepted, see engine-self-guard.ts). Default: the port of
+   *  `getPublicBaseUrl()`. */
+  getEnginePorts?: () => readonly number[];
+}
+
+/** The host's outbound-fetch policy: private network per the option, the
+ *  engine's own API never. */
+function hostHttpPolicy(opts: LocalNodeHostOptions): HttpRequestPolicy {
+  return localHttpPolicy({
+    allowPrivateNetworkHttp: opts.allowPrivateNetworkHttp,
+    getEnginePorts:
+      opts.getEnginePorts ??
+      (() => {
+        const port = portOfBaseUrl(opts.getPublicBaseUrl());
+        return port === null ? [] : [port];
+      }),
+  });
 }
 
 /** Sidecar metadata stored next to every persisted asset (one dir per asset). */
@@ -296,7 +316,7 @@ class LocalMediaHost implements MediaHost {
             source.url,
             { method: 'GET', headers: {} },
             {
-              allowPrivateNetwork: this.opts.allowPrivateNetworkHttp ?? true,
+              ...hostHttpPolicy(this.opts),
               timeoutMs: PUBLIC_STORE_FETCH_TIMEOUT_MS,
               maxResponseBytes: PUBLIC_STORE_MAX_BYTES,
             },
@@ -508,6 +528,7 @@ export function createLocalNodeHost(
     // NODE_NOT_SUPPORTED (501) for those node types on this host (trap #1).
     // Self-host relaxes only the SSRF network guard (localhost is the user's
     // own machine); timeout and response-size caps stay at engine defaults.
-    http: { allowPrivateNetwork: opts.allowPrivateNetworkHttp ?? true },
+    // The engine's own API stays off limits (engine-self-guard.ts).
+    http: hostHttpPolicy(opts),
   };
 }

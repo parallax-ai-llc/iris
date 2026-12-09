@@ -1,40 +1,59 @@
 /**
- * safe-http — guarded fetch for the UTIL_HTTP_REQUEST node and for media
- * downloads (`fetchMediaAsBuffer` in media-source.ts).
+ * safe-http — guarded fetch for the UTIL_HTTP_REQUEST / OUTPUT_WEBHOOK nodes,
+ * the web scraper, and media downloads (`fetchMediaAsBuffer` in
+ * media-source.ts).
  *
- * The node lets workflow authors call arbitrary URLs, so the raw `fetch` it
- * used to run is a textbook SSRF vector on a cloud host: `http://169.254.169.254`
- * reaches the GCP/AWS metadata service (service-account token theft), and
- * `localhost` / RFC-1918 addresses reach internal services. It also had no
- * timeout, no response-size cap, and followed redirects blindly.
+ * The nodes let workflow authors call arbitrary URLs, so a raw `fetch` is a
+ * textbook SSRF vector on a cloud host: `http://169.254.169.254` reaches the
+ * GCP/AWS metadata service (service-account token theft), and `localhost` /
+ * RFC-1918 addresses reach internal services.
  *
- * This module provides `safeHttpFetch`, which:
- *   - only allows http:/https: URLs;
- *   - resolves the hostname via DNS and rejects private / loopback /
- *     link-local / reserved addresses BEFORE connecting (every A/AAAA record
- *     must be public), unless the host opts out via `allowPrivateNetwork`;
- *   - follows redirects manually (default max 5) and re-validates the target
- *     of every hop, stripping auth-bearing headers on cross-origin hops;
- *   - enforces one overall deadline via `AbortSignal.timeout` (default 30s)
- *     shared across all hops and the body read;
- *   - caps the buffered response body (default 10MB) so a huge response can't
- *     OOM a small instance.
+ * This module provides `safeHttpFetch` / `safeHttpFetchBuffer`, which:
+ *   - only allow http:/https: URLs;
+ *   - check the address the socket ACTUALLY connects to, inside the socket's
+ *     own `lookup` (IP pinning). The address that was validated is the address
+ *     that is used, so a rebinding DNS server (TTL 0, public answer first,
+ *     169.254.169.254 second) cannot slip past the check. IP-literal hosts skip
+ *     `lookup`, so they are checked at URL-parse time;
+ *   - unless the host opts out via `allowPrivateNetwork`, refuse private /
+ *     loopback / link-local / reserved addresses (every A/AAAA record must be
+ *     public), and drop cloud-metadata request headers (`Metadata-Flavor`, ...);
+ *   - let a host refuse specific destinations even when private addresses are
+ *     allowed (`isDeniedDestination`, e.g. the desktop engine's own API port);
+ *   - follow redirects manually (default max 5) and re-validate every hop,
+ *     stripping auth-bearing headers on cross-origin hops;
+ *   - enforce one overall deadline (default 30s) shared across all hops and
+ *     the body read;
+ *   - cap the buffered (decompressed) response body (default 10MB).
  *
  * The policy comes from the host seam (`NodeExecutorHost.http`): the cloud
  * uses the strict defaults; a self-hosted local host (iris-host-local /
- * iris/desktop) runs on the user's own machine where calling localhost is
- * legitimate, so it sets `allowPrivateNetwork: true`. Timeout and size caps
- * apply on every host.
- *
- * Known residual risk (accepted): validation resolves DNS, then `fetch`
- * resolves it again — a rebinding DNS server could answer differently the
- * second time. Closing that gap needs connection-level IP pinning (a custom
- * undici dispatcher), which the dep-light engine intentionally avoids.
+ * iris desktop) runs on the user's own machine where calling localhost is
+ * legitimate, so it sets `allowPrivateNetwork: true` and denies only its own
+ * engine API. Timeout and size caps apply on every host.
  */
 
 import { currentAbortSignal, RunAbortedError } from './abort-scope.js';
-import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import dns from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
+import net, { isIP } from 'node:net';
+import type { IncomingMessage } from 'node:http';
+import type { Readable } from 'node:stream';
+import zlib from 'node:zlib';
+
+/** Where a request is about to connect (one per hop / connection). */
+export interface HttpDestination {
+  /** The hop's URL (path included, so a host can allow some paths only). */
+  url: URL;
+  /** HTTP method of the hop (upper case). */
+  method: string;
+  /** IP address the socket will connect to. */
+  address: string;
+  /** TCP port the socket will connect to. */
+  port: number;
+}
 
 /** Per-host policy for the UTIL_HTTP_REQUEST node's outbound fetch. */
 export interface HttpRequestPolicy {
@@ -42,6 +61,11 @@ export interface HttpRequestPolicy {
    *  reserved addresses. Default `false` (SSRF guard ON). Only a self-hosted
    *  host running on the user's own machine should enable this. */
   allowPrivateNetwork?: boolean;
+  /** Return a reason string to refuse a destination (checked for every hop
+   *  against the address the socket really connects to), or null to allow.
+   *  Applies in both modes — the desktop host uses it to keep workflows away
+   *  from its own engine API. */
+  isDeniedDestination?: (destination: HttpDestination) => string | null;
   /** Overall deadline for the whole request (all redirect hops + body read),
    *  in milliseconds. Default 30 000. */
   timeoutMs?: number;
@@ -49,6 +73,24 @@ export interface HttpRequestPolicy {
   maxResponseBytes?: number;
   /** Maximum number of redirects followed. Default 5. */
   maxRedirects?: number;
+}
+
+const policyScope = new AsyncLocalStorage<HttpRequestPolicy | undefined>();
+
+/** Run `fn` with `policy` as the ambient outbound-fetch policy. `NodeExecutor`
+ *  installs the host's policy for every node, so code without host access
+ *  (provider adapters) can still apply it via `currentHttpPolicy()`. */
+export function runWithHttpPolicy<T>(
+  policy: HttpRequestPolicy | undefined,
+  fn: () => T
+): T {
+  return policyScope.run(policy, fn);
+}
+
+/** The ambient outbound-fetch policy, or undefined (= strict cloud posture)
+ *  outside a node run. */
+export function currentHttpPolicy(): HttpRequestPolicy | undefined {
+  return policyScope.getStore();
 }
 
 export const DEFAULT_HTTP_TIMEOUT_MS = 30_000;
@@ -101,8 +143,12 @@ const BLOCKED_IPV4_RANGES: Array<[string, number]> = [
   ['169.254.0.0', 16], // link-local — GCP/AWS metadata service
   ['172.16.0.0', 12], // private
   ['192.0.0.0', 24], // IETF protocol assignments
+  ['192.0.2.0', 24], // documentation
+  ['192.88.99.0', 24], // 6to4 relay anycast
   ['192.168.0.0', 16], // private
   ['198.18.0.0', 15], // benchmarking
+  ['198.51.100.0', 24], // documentation
+  ['203.0.113.0', 24], // documentation
   ['224.0.0.0', 4], // multicast
   ['240.0.0.0', 4], // reserved + broadcast
 ];
@@ -167,6 +213,14 @@ function isForbiddenIPv6(hextets: number[]): boolean {
   if ((hextets[0] & 0xffc0) === 0xfe80) return true;
   // fec0::/10 — deprecated site-local
   if ((hextets[0] & 0xffc0) === 0xfec0) return true;
+  // ff00::/8 — multicast
+  if ((hextets[0] & 0xff00) === 0xff00) return true;
+  // 2001::/32 — Teredo (tunnels to an arbitrary IPv4)
+  if (hextets[0] === 0x2001 && hextets[1] === 0) return true;
+  // 2002::/16 — 6to4, embeds an IPv4 address in hextets 1-2.
+  if (hextets[0] === 0x2002) {
+    return isForbiddenIPv4Int(((hextets[1] << 16) | hextets[2]) >>> 0);
+  }
 
   // IPv4-mapped (::ffff:a.b.c.d) and IPv4-compatible (::a.b.c.d): defer to
   // the embedded IPv4 verdict so e.g. ::ffff:169.254.169.254 stays blocked.
@@ -200,9 +254,33 @@ export function isForbiddenIp(ip: string): boolean {
   return true;
 }
 
+/** Error raised when a destination is refused by policy. The message always
+ *  contains "was blocked" (hosts match on it to tell policy refusals apart
+ *  from transient network failures). */
+export class HttpRequestBlockedError extends Error {
+  readonly code = 'HTTP_REQUEST_BLOCKED';
+  constructor(message: string) {
+    super(message);
+    this.name = 'HttpRequestBlockedError';
+  }
+}
+
+function stripBrackets(hostname: string): string {
+  return hostname.startsWith('[') && hostname.endsWith(']')
+    ? hostname.slice(1, -1)
+    : hostname;
+}
+
+function defaultPort(url: URL): number {
+  if (url.port) return Number(url.port);
+  return url.protocol === 'https:' ? 443 : 80;
+}
+
 /** Parse + validate a URL for outbound fetch: http/https only, and (unless
- *  `allowPrivateNetwork`) every address the hostname resolves to must be
- *  public. Throws a user-facing Error when the URL is not allowed. */
+ *  `allowPrivateNetwork`) an IP-literal host must be public. Host NAMES are
+ *  not resolved here — the address is checked when the socket connects (see
+ *  `guardedLookup`), which is the only check DNS rebinding cannot dodge.
+ *  Throws a user-facing Error when the URL is not allowed. */
 export async function assertHttpUrlAllowed(
   rawUrl: string,
   allowPrivateNetwork: boolean
@@ -220,39 +298,60 @@ export async function assertHttpUrlAllowed(
   }
   if (allowPrivateNetwork) return parsed;
 
-  // URL.hostname keeps brackets around IPv6 literals.
-  const hostname = parsed.hostname;
-  const bare =
-    hostname.startsWith('[') && hostname.endsWith(']')
-      ? hostname.slice(1, -1)
-      : hostname;
-
-  if (isIP(bare)) {
-    if (isForbiddenIp(bare)) {
-      throw new Error(
-        `Request to "${hostname}" was blocked: private, loopback, and reserved addresses are not allowed on this host.`
-      );
-    }
-    return parsed;
-  }
-
-  let addresses: Array<{ address: string }>;
-  try {
-    addresses = await lookup(bare, { all: true, verbatim: true });
-  } catch {
-    throw new Error(`Could not resolve host "${bare}".`);
-  }
-  if (addresses.length === 0) {
-    throw new Error(`Could not resolve host "${bare}".`);
-  }
-  for (const { address } of addresses) {
-    if (isForbiddenIp(address)) {
-      throw new Error(
-        `Request to "${bare}" was blocked: it resolves to a private or reserved address (${address}), which is not allowed on this host.`
-      );
-    }
+  const bare = stripBrackets(parsed.hostname);
+  if (isIP(bare) && isForbiddenIp(bare)) {
+    throw new HttpRequestBlockedError(
+      `Request to "${parsed.hostname}" was blocked: private, loopback, and reserved addresses are not allowed on this host.`
+    );
   }
   return parsed;
+}
+
+/**
+ * The socket's own `lookup`: resolves the host, refuses the connection when
+ * any answer is not allowed, and hands the socket exactly the addresses that
+ * were checked. Because the check and the connect use the same answer, a
+ * rebinding DNS server gets no second chance.
+ */
+function guardedLookup(
+  check: (address: string) => string | null
+): net.LookupFunction {
+  return ((
+    hostname: string,
+    options: dns.LookupOptions,
+    callback: (
+      err: NodeJS.ErrnoException | null,
+      address: string | dns.LookupAddress[],
+      family?: number
+    ) => void
+  ): void => {
+    dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
+      if (err) {
+        callback(err, '', 0);
+        return;
+      }
+      const list = addresses as dns.LookupAddress[];
+      if (list.length === 0) {
+        callback(
+          Object.assign(new Error(`Could not resolve host "${hostname}".`), {
+            code: 'ENOTFOUND',
+          }),
+          '',
+          0
+        );
+        return;
+      }
+      for (const { address } of list) {
+        const reason = check(address);
+        if (reason) {
+          callback(new HttpRequestBlockedError(reason), '', 0);
+          return;
+        }
+      }
+      if (options.all) callback(null, list);
+      else callback(null, list[0].address, list[0].family);
+    });
+  }) as unknown as net.LookupFunction;
 }
 
 function isTimeoutError(error: unknown): boolean {
@@ -268,38 +367,177 @@ function isTimeoutError(error: unknown): boolean {
 /** Headers never forwarded across a cross-origin redirect. */
 const AUTH_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
 
+/** Headers the cloud metadata services require. A workflow on a cloud host
+ *  never has a reason to send them, so they are dropped there (defence in
+ *  depth behind the address check). */
+const METADATA_HEADERS = [
+  'metadata-flavor', // GCP
+  'x-google-metadata-request', // GCP (legacy)
+  'x-aws-ec2-metadata-token', // AWS IMDSv2
+  'x-aws-ec2-metadata-token-ttl-seconds',
+  'metadata', // Azure IMDS
+];
+
+/** Connection-level headers the transport sets itself (fetch refuses them
+ *  too). A user-supplied `Host` would also let a request pose as another
+ *  virtual host on the checked address. */
+const TRANSPORT_HEADERS = [
+  'host',
+  'connection',
+  'content-length',
+  'transfer-encoding',
+  'keep-alive',
+  'upgrade',
+  'expect',
+  'te',
+  'trailer',
+];
+
+/** Drop transport headers always and cloud-metadata headers unless private
+ *  network access is allowed. Exported for tests. */
+export function sanitizeOutboundHeaders(
+  headers: Record<string, string>,
+  allowPrivateNetwork: boolean
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (TRANSPORT_HEADERS.includes(lower)) continue;
+    if (!allowPrivateNetwork && METADATA_HEADERS.includes(lower)) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+function hasHeader(headers: Record<string, string>, name: string): boolean {
+  return Object.keys(headers).some(k => k.toLowerCase() === name);
+}
+
+interface HopRequest {
+  url: URL;
+  method: string;
+  headers: Record<string, string>;
+  body?: string;
+  signal: AbortSignal;
+  allowPrivateNetwork: boolean;
+  isDeniedDestination?: (destination: HttpDestination) => string | null;
+}
+
+/** One HTTP exchange over a fresh, address-checked socket (no keep-alive pool:
+ *  every connection runs the lookup check). Resolves with the response head;
+ *  the caller reads or discards the body. */
+function requestOnce(hop: HopRequest): Promise<IncomingMessage> {
+  const { url, method, allowPrivateNetwork, isDeniedDestination } = hop;
+  const port = defaultPort(url);
+  const check = (address: string): string | null => {
+    if (!allowPrivateNetwork && isForbiddenIp(address)) {
+      return `Request to "${url.hostname}" was blocked: it resolves to a private or reserved address (${address}), which is not allowed on this host.`;
+    }
+    const denied = isDeniedDestination?.({ url, method, address, port });
+    return denied
+      ? `Request to "${url.hostname}" was blocked: ${denied}`
+      : null;
+  };
+
+  // IP-literal hosts never reach `lookup`; check them here.
+  const literal = stripBrackets(url.hostname);
+  if (isIP(literal)) {
+    const reason = check(literal);
+    if (reason) return Promise.reject(new HttpRequestBlockedError(reason));
+  }
+
+  const headers: Record<string, string> = { ...hop.headers };
+  if (!hasHeader(headers, 'accept')) headers['Accept'] = '*/*';
+  if (!hasHeader(headers, 'user-agent')) headers['User-Agent'] = 'node';
+  if (!hasHeader(headers, 'accept-encoding')) {
+    headers['Accept-Encoding'] = 'gzip, deflate, br';
+  }
+  let payload: Buffer | undefined;
+  if (hop.body !== undefined) {
+    payload = Buffer.from(hop.body, 'utf-8');
+    if (!hasHeader(headers, 'content-type')) {
+      headers['Content-Type'] = 'text/plain;charset=UTF-8';
+    }
+    headers['Content-Length'] = String(payload.length);
+  }
+
+  const transport = url.protocol === 'https:' ? https : http;
+  return new Promise<IncomingMessage>((resolve, reject) => {
+    let req: http.ClientRequest;
+    try {
+      req = transport.request(url, {
+        method,
+        headers,
+        agent: false,
+        lookup: guardedLookup(check),
+        signal: hop.signal,
+      });
+    } catch (error) {
+      // Invalid header names/values and the like.
+      reject(error);
+      return;
+    }
+    req.once('response', resolve);
+    req.once('error', reject);
+    req.end(payload);
+  });
+}
+
+/** Decode a body by its Content-Encoding the way fetch does. Unknown
+ *  encodings pass through untouched. */
+function decodedBody(response: IncomingMessage): Readable {
+  const encoding = String(response.headers['content-encoding'] ?? '')
+    .trim()
+    .toLowerCase();
+  if (encoding === 'gzip' || encoding === 'x-gzip') {
+    return response.pipe(zlib.createGunzip());
+  }
+  if (encoding === 'deflate') return response.pipe(zlib.createInflate());
+  if (encoding === 'br') return response.pipe(zlib.createBrotliDecompress());
+  return response;
+}
+
 async function readBodyCapped(
-  response: Response,
+  response: IncomingMessage,
   maxBytes: number
 ): Promise<Buffer> {
   const mb = maxBytes / (1024 * 1024);
-  const capLabel = mb >= 1 ? `${Math.round(mb)}MB` : `${Math.round(maxBytes / 1024)}KB`;
+  const capLabel =
+    mb >= 1 ? `${Math.round(mb)}MB` : `${Math.round(maxBytes / 1024)}KB`;
   const sizeError = () =>
-    new Error(
-      `Response exceeded the ${capLabel} size limit and was discarded.`
-    );
+    new Error(`Response exceeded the ${capLabel} size limit and was discarded.`);
 
-  const contentLength = Number(response.headers.get('content-length'));
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    void response.body?.cancel().catch(() => {});
+  const encoded = response.headers['content-encoding'];
+  const contentLength = Number(response.headers['content-length']);
+  if (!encoded && Number.isFinite(contentLength) && contentLength > maxBytes) {
+    response.destroy();
     throw sizeError();
   }
 
-  if (!response.body) return Buffer.alloc(0);
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const stream = decodedBody(response);
+  const chunks: Buffer[] = [];
   let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => {});
-      throw sizeError();
+  try {
+    for await (const chunk of stream) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+      total += buf.byteLength;
+      if (total > maxBytes) throw sizeError();
+      chunks.push(buf);
     }
-    chunks.push(value);
+  } finally {
+    if (total > maxBytes || !response.complete) {
+      response.destroy();
+      if (stream !== response) (stream as Readable).destroy();
+    }
   }
   return Buffer.concat(chunks);
+}
+
+function headerString(
+  value: string | string[] | undefined
+): string | null {
+  if (value === undefined) return null;
+  return Array.isArray(value) ? value.join(', ') : value;
 }
 
 /**
@@ -334,35 +572,43 @@ export async function safeHttpFetchBuffer(
   const signal = runSignal ? AbortSignal.any([deadline, runSignal]) : deadline;
 
   let currentUrl = url;
-  let method = init.method;
+  let method = init.method.toUpperCase();
   let body = init.body;
-  let headers: Record<string, string> = { ...init.headers };
+  let headers = sanitizeOutboundHeaders(init.headers, allowPrivateNetwork);
+
+  const fail = (error: unknown, phase: string): never => {
+    if (runSignal?.aborted) throw new RunAbortedError(runSignal.reason);
+    if (error instanceof HttpRequestBlockedError) throw error;
+    if (deadline.aborted || isTimeoutError(error)) {
+      throw new Error(
+        `Request timed out after ${Math.round(timeoutMs / 1000)}s${phase}.`
+      );
+    }
+    throw error;
+  };
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const parsed = await assertHttpUrlAllowed(currentUrl, allowPrivateNetwork);
 
-    let response: Response;
+    let response: IncomingMessage;
     try {
-      response = await fetch(currentUrl, {
+      response = await requestOnce({
+        url: parsed,
         method,
         headers,
         body,
-        redirect: 'manual',
         signal,
+        allowPrivateNetwork,
+        isDeniedDestination: policy?.isDeniedDestination,
       });
     } catch (error) {
-      if (runSignal?.aborted) throw new RunAbortedError(runSignal.reason);
-      if (isTimeoutError(error)) {
-        throw new Error(
-          `Request timed out after ${Math.round(timeoutMs / 1000)}s.`
-        );
-      }
-      throw error;
+      return fail(error, '');
     }
 
-    const location = response.headers.get('location');
-    if (response.status >= 300 && response.status < 400 && location) {
-      void response.body?.cancel().catch(() => {});
+    const status = response.statusCode ?? 0;
+    const location = headerString(response.headers.location);
+    if (status >= 300 && status < 400 && location) {
+      response.destroy();
       let next: URL;
       try {
         next = new URL(location, currentUrl);
@@ -372,13 +618,18 @@ export async function safeHttpFetchBuffer(
       // Match fetch's redirect semantics: 303 always becomes GET; 301/302
       // demote body-carrying methods to GET.
       if (
-        response.status === 303 ||
-        ((response.status === 301 || response.status === 302) &&
+        status === 303 ||
+        ((status === 301 || status === 302) &&
           method !== 'GET' &&
           method !== 'HEAD')
       ) {
-        method = 'GET';
+        method = method === 'HEAD' ? 'HEAD' : 'GET';
         body = undefined;
+        headers = Object.fromEntries(
+          Object.entries(headers).filter(
+            ([key]) => key.toLowerCase() !== 'content-type'
+          )
+        );
       }
       // Never leak credentials to a different origin.
       if (next.origin !== parsed.origin) {
@@ -394,20 +645,19 @@ export async function safeHttpFetchBuffer(
 
     let bodyBuffer: Buffer;
     try {
-      bodyBuffer = await readBodyCapped(response, maxResponseBytes);
-    } catch (error) {
-      if (runSignal?.aborted) throw new RunAbortedError(runSignal.reason);
-      if (isTimeoutError(error)) {
-        throw new Error(
-          `Request timed out after ${Math.round(timeoutMs / 1000)}s while reading the response.`
-        );
+      if (method === 'HEAD') {
+        response.resume();
+        bodyBuffer = Buffer.alloc(0);
+      } else {
+        bodyBuffer = await readBodyCapped(response, maxResponseBytes);
       }
-      throw error;
+    } catch (error) {
+      return fail(error, ' while reading the response');
     }
     return {
-      status: response.status,
+      status,
       body: bodyBuffer,
-      contentType: response.headers.get('content-type'),
+      contentType: headerString(response.headers['content-type']),
       finalUrl: currentUrl,
     };
   }

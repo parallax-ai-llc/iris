@@ -19,12 +19,16 @@
  *     website, so Origin cannot tell them apart. With `accessToken` set, a
  *     browser request must carry it in `x-iris-daemon-token` (Electron main
  *     adds it to the app's own requests). Requests with no browser markers — no
- *     `Origin`, no `Sec-Fetch-Site`: CLI tools, ffmpeg, the engine fetching its
- *     own asset URLs — are not browser-originated and pass.
+ *     `Origin`, no `Sec-Fetch-Site`: ffmpeg, the engine fetching its own asset
+ *     URLs — may read media and the health probe without it, nothing else
+ *     (a workflow's HTTP node looks exactly like such a client).
+ *  4. Workflows themselves cannot call this API at all, token or not: the
+ *     engine's outbound fetch refuses the engine's own port (engine-self-guard.ts).
  */
 import { timingSafeEqual } from 'node:crypto';
 import os from 'node:os';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { isEngineMediaPath } from './engine-self-guard.js';
 
 /** Header the desktop app sends (and uses for the runtime key push). */
 export const DAEMON_TOKEN_HEADER = 'x-iris-daemon-token';
@@ -115,6 +119,18 @@ function listeningPort(app: FastifyInstance, fallbackPort: number): number {
   return address && typeof address === 'object' ? address.port : fallbackPort;
 }
 
+/**
+ * What a non-browser client may read without the daemon token: GET/HEAD of
+ * the media routes and the health probe. The raw path is checked, so any
+ * dot-segment or encoded separator is refused rather than interpreted.
+ */
+export function isTokenlessReadable(method: string, rawUrl: string): boolean {
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  const pathname = rawUrl.split('?')[0];
+  if (/(^|\/)\.\.?(\/|$)|%2e|%2f|%5c|\\/i.test(pathname)) return false;
+  return pathname === '/api/health' || isEngineMediaPath(pathname);
+}
+
 function headerValue(req: FastifyRequest, name: string): string | undefined {
   const value = req.headers[name];
   return Array.isArray(value) ? value[0] : value;
@@ -143,7 +159,12 @@ export function registerAccessGuard(
     if (opts.accessToken) {
       if (tokenMatches(headerValue(req, DAEMON_TOKEN_HEADER), opts.accessToken)) return;
       const fromBrowser = origin !== undefined || headerValue(req, 'sec-fetch-site') !== undefined;
-      if (!fromBrowser) return;
+      // Without the token only non-browser reads of media and the health
+      // probe pass (ffmpeg, the engine fetching its own output URLs). The
+      // embedder sends the token on everything else; a tokenless caller —
+      // e.g. a workflow's own HTTP node, which has no browser markers either —
+      // must not reach the workflow / key / settings API.
+      if (!fromBrowser && isTokenlessReadable(req.method, req.url)) return;
       return reply.code(401).send({ error: 'Missing or invalid local engine token' });
     }
     if (origin !== undefined && !policy.isAllowedOrigin(origin, port())) {

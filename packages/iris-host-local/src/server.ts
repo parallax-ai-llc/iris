@@ -95,9 +95,19 @@ export async function buildServer(
   await app.register(fastifyCors, { origin: corsOrigin });
 
   const baseUrl = publicBaseUrl(config.host, config.port);
+  // Workflows may not call this API (engine-self-guard.ts). The daemon can
+  // fall back to another free port, so the listening port counts too.
+  const getEnginePorts = (): number[] => {
+    const address = app.server.address();
+    const listening = address && typeof address === 'object' ? address.port : null;
+    return listening && listening !== config.port
+      ? [config.port, listening]
+      : [config.port];
+  };
   const { engine, store } = createLocalWorkflowEngine({
     dataDir: config.dataDir,
     getPublicBaseUrl: () => baseUrl,
+    getEnginePorts,
     userId: LOCAL_USER_ID,
   });
   const traverser = new GraphTraverser();
@@ -155,6 +165,7 @@ export async function buildServer(
     dataDir: config.dataDir,
     store,
     getPublicBaseUrl: () => baseUrl,
+    getEnginePorts,
     userId: LOCAL_USER_ID,
   });
   app.post<{ Body: GenerateAssetInput }>(
@@ -191,6 +202,7 @@ export async function buildServer(
     dataDir: config.dataDir,
     store,
     getPublicBaseUrl: () => baseUrl,
+    getEnginePorts,
     userId: LOCAL_USER_ID,
   });
   app.post<{ Body: ImportAssetInput }>(

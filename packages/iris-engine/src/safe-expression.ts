@@ -109,13 +109,150 @@ const MAX_CALL_ARGS = 8;
 const AST_CACHE_LIMIT = 500;
 
 /**
- * Quantified group that itself contains a quantifier: `(a+)+`, `(\d*)*`,
- * `(x+){2,}`. These are the classic catastrophic-backtracking shapes and the
- * subject-length cap alone does not bound them (24 chars already cost tens
- * of milliseconds, each extra pair of chars roughly quadruples it).
+ * Why a regex source is refused for catastrophic backtracking, or null.
+ *
+ * A repeated group (`(...)+`, `(...)*`, `(...){2,}`, `(...){3}`) may not
+ * contain — at any depth — a quantifier (`(a+)+`, `((a)+)+`, `(a?){20}`) or an
+ * alternation whose branches can match the same text (`(a|a)+`, `(\w|\d)*`,
+ * `(ab|a)+`): both let the engine split the same input many ways, which is
+ * exponential on a failing match, and the subject-length cap alone does not
+ * bound that (24 chars already cost tens of milliseconds). The one alternation
+ * allowed under repetition is between distinct single literal characters
+ * (`(?:a|b)+`), which is the same as a character class. Backreferences are
+ * refused outright. Character classes (`[\w-]+`) cover the legitimate uses.
  */
-const NESTED_QUANTIFIER =
-  /\((?:[^()\\]|\\.)*(?:[+*]|\{\d*,?\d*\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d*,?\d*\})/;
+function catastrophicRegexReason(source: string): string | null {
+  interface Frame {
+    /** Contains a quantifier or an unsafe alternation. */
+    risky: boolean;
+    /** Finished branches: their single literal character, or null. */
+    branches: Array<string | null>;
+    /** Atoms in the current branch. */
+    atoms: number;
+    /** The current branch's only atom when it is a plain literal character. */
+    lit: string | null;
+  }
+  const newFrame = (): Frame => ({ risky: false, branches: [], atoms: 0, lit: null });
+  const stack: Frame[] = [newFrame()];
+  const n = source.length;
+  let i = 0;
+
+  /** Parse a quantifier at `pos`: its length and whether it repeats. */
+  const quantifierAt = (pos: number): { len: number; repeats: boolean } | null => {
+    const c = source[pos];
+    let len = 0;
+    let repeats = false;
+    if (c === '*' || c === '+') {
+      len = 1;
+      repeats = true;
+    } else if (c === '?') {
+      len = 1;
+    } else if (c === '{') {
+      const m = /^\{(\d+)(,(\d*))?\}/.exec(source.slice(pos));
+      if (!m) return null;
+      len = m[0].length;
+      const min = Number(m[1]);
+      const max = m[2] === undefined ? min : m[3] === '' ? Infinity : Number(m[3]);
+      repeats = max > 1;
+    } else {
+      return null;
+    }
+    if (source[pos + len] === '?') len++; // lazy modifier
+    return { len, repeats };
+  };
+
+  /** Close the current branch of a frame. */
+  const endBranch = (f: Frame): void => {
+    f.branches.push(f.atoms === 1 ? f.lit : null);
+    f.atoms = 0;
+    f.lit = null;
+  };
+
+  /**
+   * Account for the atom just read (`literal` is its character when it is a
+   * plain literal) and the quantifier after it. `groupRisky` is set for a
+   * closing group.
+   */
+  const afterAtom = (groupRisky: boolean | null, literal: string | null): string | null => {
+    const top = stack[stack.length - 1];
+    top.atoms++;
+    top.lit = literal;
+    const q = quantifierAt(i);
+    if (!q) {
+      if (groupRisky) top.risky = true;
+      return null;
+    }
+    i += q.len;
+    top.lit = null;
+    if (groupRisky && q.repeats) {
+      return 'Nested quantifiers or alternation inside a repeated group (such as "(a+)+" or "(a|a)+") are not allowed in regular expressions; use a character class like "[ab]+" instead';
+    }
+    top.risky = true;
+    return null;
+  };
+
+  while (i < n) {
+    const c = source[i];
+    if (c === '\\') {
+      const next = source[i + 1];
+      if (next === undefined) break;
+      if (/[1-9]/.test(next) || (next === 'k' && source[i + 2] === '<')) {
+        return 'Backreferences are not allowed in regular expressions';
+      }
+      i += 2;
+      // \u{...}, \p{...}, \P{...}: the braces belong to the escape.
+      if ((next === 'u' || next === 'p' || next === 'P') && source[i] === '{') {
+        const close = source.indexOf('}', i);
+        i = close === -1 ? n : close + 1;
+      }
+      // An escaped punctuation mark is a literal; letters and digits are classes or codes.
+      const reason = afterAtom(null, /[A-Za-z0-9]/.test(next) ? null : `\\${next}`);
+      if (reason) return reason;
+      continue;
+    }
+    if (c === '[') {
+      i++;
+      while (i < n && source[i] !== ']') i += source[i] === '\\' ? 2 : 1;
+      i++;
+      const reason = afterAtom(null, null);
+      if (reason) return reason;
+      continue;
+    }
+    if (c === '(') {
+      stack.push(newFrame());
+      i++;
+      // Group prefixes: (?:  (?=  (?!  (?<=  (?<!  (?<name>
+      if (source[i] === '?') {
+        const m = /^\?(?::|=|!|<=|<!|<[A-Za-z_$][\w$]*>)/.exec(source.slice(i));
+        i += m ? m[0].length : 1;
+      }
+      continue;
+    }
+    if (c === ')') {
+      const frame = stack.length > 1 ? stack.pop()! : newFrame();
+      i++;
+      endBranch(frame);
+      if (frame.branches.length > 1) {
+        const lits = frame.branches;
+        const distinctLiterals =
+          lits.every((b) => b !== null) && new Set(lits).size === lits.length;
+        if (!distinctLiterals) frame.risky = true;
+      }
+      const reason = afterAtom(frame.risky, null);
+      if (reason) return reason;
+      continue;
+    }
+    if (c === '|') {
+      endBranch(stack[stack.length - 1]);
+      i++;
+      continue;
+    }
+    i++;
+    const reason = afterAtom(null, '.^$'.includes(c) ? null : c);
+    if (reason) return reason;
+  }
+  return null;
+}
 
 // ─── Tokenizer ───────────────────────────────────────────────────────────────
 
@@ -377,12 +514,8 @@ function tokenize(src: string): Token[] {
           start
         );
       }
-      if (NESTED_QUANTIFIER.test(body)) {
-        throw new ExpressionError(
-          'Nested quantifiers such as "(a+)+" are not allowed in regular expressions',
-          start
-        );
-      }
+      const catastrophic = catastrophicRegexReason(body);
+      if (catastrophic) throw new ExpressionError(catastrophic, start);
       tokens.push({ type: 'regex', value: body, flags, pos: start });
       continue;
     }
