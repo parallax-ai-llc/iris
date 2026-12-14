@@ -210,14 +210,33 @@ export class RecraftAdapter extends BaseProviderAdapter {
     return mapping[aspectRatio || '1:1'] || '1024x1024';
   }
 
+  /**
+   * V4.x models reject the V2/V3 pixel sizes (`Recraft V4.1 doesn't support
+   * 1365x1024 image size`). They take a `w:h` ratio from their own list
+   * (recraft.ai/docs/api-reference/appendix, checked 2026-12-13).
+   */
+  private mapAspectRatioToV4Size(aspectRatio?: string): string {
+    const supported = new Set([
+      '1:1', '2:1', '1:2', '3:2', '2:3', '4:3', '3:4', '5:4', '4:5',
+      '6:10', '14:10', '10:14', '16:9', '9:16',
+    ]);
+    const ratio = aspectRatio || '1:1';
+    if (supported.has(ratio)) return ratio;
+    const fallback: Record<string, string> = { '21:9': '2:1', '9:21': '1:2' };
+    return fallback[ratio] || '1:1';
+  }
+
   private async textToImage(
     request: AIRequest,
     startTime: number
   ): Promise<AIResponse> {
     const { prompt, negativePrompt, parameters = {} } = request;
     const model = request.model || 'recraftv3';
+    const isV4 = model.startsWith('recraftv4');
 
-    const size = this.mapAspectRatioToSize(parameters.aspectRatio);
+    const size = isV4
+      ? this.mapAspectRatioToV4Size(parameters.aspectRatio)
+      : this.mapAspectRatioToSize(parameters.aspectRatio);
 
     const requestBody: Record<string, unknown> = {
       prompt: prompt || '',
@@ -230,13 +249,15 @@ export class RecraftAdapter extends BaseProviderAdapter {
     // V2/V3 styles (realistic_image, ...) do not exist on V4.x: V4/V4.1 take
     // only `any`, and V4.1 Flash rejects `style` altogether
     // (recraft.ai/docs/api-reference/endpoints, checked 2026-10-18).
-    if (!model.startsWith('recraftv4')) {
+    if (!isV4) {
       requestBody.style = (parameters.style as string) || 'realistic_image';
     } else if (model !== 'recraftv4_1_flash' && parameters.style === 'any') {
       requestBody.style = 'any';
     }
 
-    if (negativePrompt) requestBody.negative_prompt = negativePrompt;
+    // negative_prompt is V2/V3 only; V4.x answers 400 "negative prompt cannot
+    // be specified for the selected model".
+    if (negativePrompt && !isV4) requestBody.negative_prompt = negativePrompt;
 
     const response = await abortableFetch(`${this.baseUrl}/images/generations`, {
       method: 'POST',
