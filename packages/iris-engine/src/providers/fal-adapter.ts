@@ -41,6 +41,52 @@ const FAL_MAX_VIDEO_REFERENCES = 50;
 /** Catalog/model id for Wan 3.0 (fal alibaba/wan-3.0/*). */
 const WAN_3_MODEL_ID = 'wan-3.0';
 
+/**
+ * Wan catalog model strings whose fal apps are gone. fal deleted the
+ * `wan-i2v`, `wan-i2v-turbo` and `wan-t2v` apps (404 "Application not found",
+ * checked 2026-12-16), but the strings stay as the catalog/picker keys, so
+ * saved selections keep working. Each one is sent to the live Wan endpoint
+ * that replaced it.
+ */
+const WAN_LEGACY_ENDPOINTS: Record<
+  string,
+  { textToVideo: string; imageToVideo: string; kind: 'a14b' | 'turbo' | 'v26' }
+> = {
+  // Wan 2.2 A14B turbo: flat $0.10 per 720p video, fixed length (no duration).
+  'fal-ai/wan-i2v-turbo/v2.1': {
+    textToVideo: 'fal-ai/wan/v2.2-a14b/text-to-video/turbo',
+    imageToVideo: 'fal-ai/wan/v2.2-a14b/image-to-video/turbo',
+    kind: 'turbo',
+  },
+  // Wan 2.2 A14B: $0.08 per video second at 720p, length set by num_frames
+  // at 16 fps.
+  'fal-ai/wan-i2v/v2.1': {
+    textToVideo: 'fal-ai/wan/v2.2-a14b/text-to-video',
+    imageToVideo: 'fal-ai/wan/v2.2-a14b/image-to-video',
+    kind: 'a14b',
+  },
+  // Wan 2.6: $0.10/s at 720p, $0.15/s at 1080p (fal default), duration "5" |
+  // "10" | "15".
+  'fal-ai/wan-t2v/v2.6': {
+    textToVideo: 'wan/v2.6/text-to-video',
+    imageToVideo: 'wan/v2.6/image-to-video',
+    kind: 'v26',
+  },
+  'fal-ai/wan-i2v/v2.6': {
+    textToVideo: 'wan/v2.6/text-to-video',
+    imageToVideo: 'wan/v2.6/image-to-video',
+    kind: 'v26',
+  },
+};
+/** Wan 2.2 A14B frame rate; fal bills video seconds at this rate. */
+const WAN_22_FPS = 16;
+/** Wan 2.2 A14B num_frames bounds (inclusive). */
+const WAN_22_MIN_FRAMES = 17;
+const WAN_22_MAX_FRAMES = 161;
+const WAN_26_DURATIONS = [5, 10, 15];
+const WAN_26_ASPECT_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4'];
+const WAN_22_ASPECT_RATIOS = ['16:9', '9:16', '1:1'];
+
 /** Catalog/model id for Kling 3.0 (fal fal-ai/kling-video/v3/standard/*). */
 const KLING_3_MODEL_ID = 'kling-3.0';
 /** Kling 3.0 durations fal accepts (string enum "3".."15"). */
@@ -1093,6 +1139,9 @@ export class FalAdapter extends BaseProviderAdapter {
   ): string {
     const isImageToVideo = mode === 'image-to-video';
 
+    const wan = WAN_LEGACY_ENDPOINTS[model];
+    if (wan) return isImageToVideo ? wan.imageToVideo : wan.textToVideo;
+
     // Direct fal.ai model IDs
     if (model.startsWith('fal-ai/')) {
       return isImageToVideo ? `${model}/image-to-video` : model;
@@ -1163,6 +1212,45 @@ export class FalAdapter extends BaseProviderAdapter {
     }
   ): Record<string, unknown> {
     const input: Record<string, unknown> = { prompt };
+
+    // Legacy Wan strings now run on Wan 2.2 A14B / Wan 2.6. Resolution is
+    // pinned to 720p so the catalog rate covers the call
+    // (fal.ai/models/fal-ai/wan/v2.2-a14b/*, fal.ai/models/wan/v2.6/*,
+    // checked 2026-12-16).
+    const wan = WAN_LEGACY_ENDPOINTS[model];
+    if (wan) {
+      if (imageUrl) input.image_url = imageUrl;
+      input.resolution = '720p';
+      const ar = parameters.aspectRatio as string | undefined;
+      const seconds = Math.round(Number(parameters.duration) || 5);
+      if (wan.kind === 'v26') {
+        const duration = WAN_26_DURATIONS.reduce((best, d) =>
+          Math.abs(d - seconds) < Math.abs(best - seconds) ? d : best
+        );
+        input.duration = String(duration);
+        if (!imageUrl && ar && WAN_26_ASPECT_RATIOS.includes(ar)) {
+          input.aspect_ratio = ar;
+        }
+        if (parameters.negativePrompt) {
+          input.negative_prompt = parameters.negativePrompt;
+        }
+      } else {
+        if (endImageUrl && imageUrl) input.end_image_url = endImageUrl;
+        if (ar && WAN_22_ASPECT_RATIOS.includes(ar)) input.aspect_ratio = ar;
+        if (wan.kind === 'a14b') {
+          input.num_frames = Math.min(
+            WAN_22_MAX_FRAMES,
+            Math.max(WAN_22_MIN_FRAMES, seconds * WAN_22_FPS + 1)
+          );
+          input.frames_per_second = WAN_22_FPS;
+          if (parameters.negativePrompt) {
+            input.negative_prompt = parameters.negativePrompt;
+          }
+        }
+      }
+      if (parameters.seed !== undefined) input.seed = parameters.seed;
+      return input;
+    }
 
     // Wan 3.0 names its frames start_image_url / end_image_url, defaults to
     // 1080p ($0.20/s) and generates audio unless told otherwise. Resolution is
