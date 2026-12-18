@@ -241,7 +241,7 @@ export const PRESET_TEMPLATES: PresetTemplate[] = [
     name: 'AI Style Transfer',
     description: 'Transform original images into various art styles',
     category: 'image',
-    tags: ['stability', 'style', 'art', 'transform'],
+    tags: ['recraft', 'style', 'art', 'transform'],
     nodeCount: 3,
     presetNodes: [
       {
@@ -258,7 +258,7 @@ export const PRESET_TEMPLATES: PresetTemplate[] = [
         label: 'Image to Image',
         positionX: 400,
         positionY: 200,
-        config: { provider: 'stability', model: 'sd3.5-large', strength: 0.75 },
+        config: { provider: 'recraft', model: 'recraftv3', strength: 0.75 },
       },
       {
         nodeId: 'upscale-1',

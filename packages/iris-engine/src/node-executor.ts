@@ -17,6 +17,7 @@ import {
   resolveSoundEffectSeconds,
   toPositiveSeconds,
   collectVideoReferenceInputs,
+  resolveImageNodeRoute,
 } from 'iris-nodes';
 import type {
   NodeBillingPlan,
@@ -534,10 +535,11 @@ export class NodeExecutor {
     // Get provider and model configuration (with fallback to defaults for ANALYZE_* nodes)
     const config = node.config;
     const defaults = DEFAULT_NODE_CONFIGS[node.type];
-    const providerName =
-      this.pickConfigField<string>(config, 'provider') || defaults?.provider;
-    const modelId =
-      this.pickConfigField<string>(config, 'model') || defaults?.model;
+    // A node saved with a retired image provider (Stability) runs on its
+    // replacement; billing resolves the same route.
+    const route = resolveImageNodeRoute(node.type, config);
+    const providerName = route.provider || defaults?.provider;
+    const modelId = route.model || defaults?.model;
 
     if (!providerName || !modelId) {
       throw new Error(
@@ -1189,16 +1191,20 @@ export class NodeExecutor {
         const capability = this.mapNodeTypeToCapability(node.type);
         const config = node.config;
 
-        // Build AI request - use Google for inpaint (Gemini nano-banana model)
-        const isInpaint = node.type === 'EDIT_IMAGE_INPAINT';
-        const defaultProvider = isInpaint ? 'google' : 'stability';
-        const defaultModel = isInpaint
-          ? 'gemini-3-pro-image'
-          : 'stable-diffusion-3';
+        // Provider and model come from the shared route table (iris-nodes
+        // billing.ts) so the charge follows the call: defaults per node, a
+        // retired provider (Stability) replaced, fixed endpoints for sky
+        // replace and auto enhance.
+        const route = resolveImageNodeRoute(node.type, config);
+        if (!route.provider) {
+          throw new Error(
+            `No provider is set for ${node.type}. Choose one that supports ${capability}.`
+          );
+        }
+        const providerName = route.provider;
 
         // Convert inputs to public URLs for external API access (handles encrypted assets)
-        const providerNameForUrl =
-          this.pickConfigField<string>(config, 'provider') || defaultProvider;
+        const providerNameForUrl = providerName;
         const imageInput = inputs.image
           ? await this.toMediaInputForExternalApi(
               inputs.image,
@@ -1216,7 +1222,7 @@ export class NodeExecutor {
 
         const aiRequest: AIRequest = {
           capability,
-          model: this.pickConfigField<string>(config, 'model') || defaultModel,
+          model: route.model ?? '',
           prompt:
             this.pickConfigField<string>(config, 'prompt') ||
             (inputs.prompt as string),
@@ -1237,8 +1243,6 @@ export class NodeExecutor {
         };
 
         // Create adapter for the provider
-        const providerName =
-          this.pickConfigField<string>(config, 'provider') || defaultProvider;
         const adapter = createAdapter(providerName);
 
         // Initialize adapter with API key

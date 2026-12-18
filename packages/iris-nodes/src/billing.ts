@@ -381,15 +381,96 @@ export function isAIEditorNodeType(nodeType: string): boolean {
 
 /**
  * Image editor nodes whose engine call does not depend on the configured
- * model: the Stability adapter always calls replace-background-and-relight
- * (sky replace) / conservative upscale (auto enhance), and relight always
- * calls fal IC-Light V2. They are billed on that endpoint's catalog price.
+ * provider or model: sky replace always calls Recraft replaceBackground, auto
+ * enhance Recraft enhance, and relight fal IC-Light V2. They are billed on
+ * that endpoint's catalog price.
  */
 export const IMAGE_EDIT_FIXED_BILLING_MODELS = {
-  EDIT_IMAGE_SKY_REPLACE: 'stable-image-sky-replace',
-  EDIT_IMAGE_AUTO_ENHANCE: 'stable-image-auto-enhance',
+  EDIT_IMAGE_SKY_REPLACE: 'recraft-replace-background',
+  EDIT_IMAGE_AUTO_ENHANCE: 'recraft-enhance',
   EDIT_IMAGE_RELIGHT: 'fal-ai/iclight-v2',
 } as const;
+
+export interface ImageNodeRoute {
+  provider: string;
+  model: string;
+}
+
+/**
+ * Providers whose image API is gone. Stability's v2beta API answers 410
+ * endpoint_sunset since 2026-12-17. Saved nodes that still name one run (and
+ * are billed) on the replacement below instead of failing.
+ */
+export const RETIRED_IMAGE_PROVIDERS = ['stability'] as const;
+
+/** Provider and model an image editor node uses when it names none. */
+export const IMAGE_EDITOR_NODE_DEFAULTS: Record<string, ImageNodeRoute> = {
+  EDIT_IMAGE_INPAINT: { provider: 'google', model: 'gemini-3-pro-image' },
+  EDIT_IMAGE_OUTPAINT: { provider: 'recraft', model: 'recraft-outpaint' },
+  EDIT_IMAGE_BG_REMOVE: { provider: 'recraft', model: 'recraft-remove-background' },
+  EDIT_IMAGE_UPSCALE: { provider: 'recraft', model: 'recraft-crisp-upscale' },
+  EDIT_IMAGE_SKY_REPLACE: { provider: 'recraft', model: 'recraft-replace-background' },
+  EDIT_IMAGE_AUTO_ENHANCE: { provider: 'recraft', model: 'recraft-enhance' },
+};
+
+/** Replacements for generator nodes saved with a retired provider. */
+const RETIRED_GENERATOR_ROUTES: Record<string, ImageNodeRoute> = {
+  GEN_TEXT_TO_IMAGE: { provider: 'recraft', model: 'recraftv3' },
+  GEN_IMAGE_TO_IMAGE: { provider: 'recraft', model: 'recraftv3' },
+  GEN_INPAINT: { provider: 'recraft', model: 'recraft-inpaint' },
+  GEN_OUTPAINT: { provider: 'recraft', model: 'recraft-outpaint' },
+};
+
+function isRetiredImageRoute(provider: string | undefined, model: string | undefined): boolean {
+  if (provider) {
+    return (RETIRED_IMAGE_PROVIDERS as readonly string[]).includes(provider.toLowerCase());
+  }
+  // A node saved with only a Stability model id (stable-diffusion-3,
+  // sd3.5-large, stable-image-*) and no provider.
+  return Boolean(model && /^(stable-diffusion|stable-image|stability|sd3)/i.test(model));
+}
+
+/**
+ * Provider and model an image node really runs on. Shared by the engine and
+ * billing so the charge follows the call:
+ * - a retired provider is replaced (editor nodes by their default, generator
+ *   nodes by RETIRED_GENERATOR_ROUTES);
+ * - an editor node with no provider takes its default;
+ * - sky replace and auto enhance always run on their fixed endpoint;
+ * - Recraft upscale is billed on crisp or creative by `upscaleType`.
+ * Returns the configured values unchanged for every other node.
+ */
+export function resolveImageNodeRoute(
+  nodeType: string,
+  config: Config
+): { provider?: string; model?: string } {
+  let provider = asNonEmptyString(pickNodeConfigField(config, 'provider'));
+  let model = asNonEmptyString(pickNodeConfigField(config, 'model'));
+  const editorDefault = IMAGE_EDITOR_NODE_DEFAULTS[nodeType];
+
+  if (nodeType in IMAGE_EDIT_FIXED_BILLING_MODELS && editorDefault) {
+    return { ...editorDefault };
+  }
+
+  const replacement = editorDefault ?? RETIRED_GENERATOR_ROUTES[nodeType];
+  if (replacement && isRetiredImageRoute(provider, model)) {
+    provider = replacement.provider;
+    model = replacement.model;
+  } else if (!provider && editorDefault) {
+    provider = editorDefault.provider;
+    model = model ?? editorDefault.model;
+  } else if (provider && !model && editorDefault?.provider === provider.toLowerCase()) {
+    model = editorDefault.model;
+  }
+
+  if (nodeType === 'EDIT_IMAGE_UPSCALE' && provider?.toLowerCase() === 'recraft') {
+    model =
+      pickNodeConfigField(config, 'upscaleType') === 'creative'
+        ? 'recraft-creative-upscale'
+        : 'recraft-crisp-upscale';
+  }
+  return { provider, model };
+}
 
 /**
  * LLM nodes billed on their provider-reported token usage at the model's
@@ -662,7 +743,7 @@ export function resolveNodeBillingPlan(
       kind: 'metered',
       billedNodeType: nodeType,
       modelId:
-        asNonEmptyString(pickNodeConfigField(config, 'model')) ??
+        resolveImageNodeRoute(nodeType, config).model ??
         IRIS_DEFAULT_NODE_MODELS[nodeType]?.model,
       multiplier: 1,
       durationSource: hasDurationField
@@ -680,7 +761,7 @@ export function resolveNodeBillingPlan(
     return {
       kind: 'metered',
       billedNodeType: nodeType,
-      modelId: asNonEmptyString(pickNodeConfigField(config, 'model')),
+      modelId: resolveImageNodeRoute(nodeType, config).model,
       multiplier: 1,
       durationSource: 'none',
       textFromPrompt: true,

@@ -166,7 +166,7 @@ export const PROVIDER_OPTIONS = [
   { value: 'anthropic', label: 'Anthropic' },
   { value: 'google', label: 'Google AI' },
   { value: 'xai', label: 'xAI (Grok)' },
-  { value: 'stability', label: 'Stability AI' },
+  { value: 'recraft', label: 'Recraft' },
   { value: 'bfl', label: 'Black Forest Labs' },
   { value: 'ideogram', label: 'Ideogram' },
   { value: 'runway', label: 'Runway ML' },
@@ -184,7 +184,8 @@ export const PROVIDER_OPTIONS = [
 // (packages/iris-engine/src/providers). Retired or deprecated provider models
 // are removed rather than kept "for old workflows": a saved workflow keeps its
 // model id in the node config and still runs while the provider serves it.
-// Last checked against the providers' model and deprecation pages: 2026-10-07.
+// Last checked against the providers' model and deprecation pages: 2026-10-07
+// (Stability removed 2026-12-18).
 export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string; label: string }>>> = {
   // AI_DECISION — decision-only model; not in the agents store, so the
   // selector falls back to this static list.
@@ -239,10 +240,12 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
     ideogram: [
       { value: 'ideogram-4.6', label: 'Ideogram 4.6' },
     ],
-    stability: [
-      { value: 'sd3.5-large', label: 'SD 3.5 Large' },
-      { value: 'sd3.5-large-turbo', label: 'SD 3.5 Large Turbo' },
-      { value: 'sd3.5-medium', label: 'SD 3.5 Medium' },
+    // Stability's image API answers 410 since 2026-12-17; its models were
+    // removed and saved Stability nodes run on Recraft (iris-nodes billing.ts).
+    recraft: [
+      { value: 'recraftv4_1', label: 'Recraft V4.1' },
+      { value: 'recraftv4_1_flash', label: 'Recraft V4.1 Flash' },
+      { value: 'recraftv3', label: 'Recraft V3' },
     ],
     // fal endpoint ids — the adapter POSTs to https://fal.run/<id>.
     fal: [
@@ -273,9 +276,8 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
     ideogram: [
       { value: 'ideogram-4.6', label: 'Ideogram 4.6' },
     ],
-    stability: [
-      { value: 'sd3.5-large', label: 'SD 3.5 Large' },
-      { value: 'sd3.5-medium', label: 'SD 3.5 Medium' },
+    recraft: [
+      { value: 'recraftv3', label: 'Recraft V3' },
     ],
     fal: [
       { value: 'fal-ai/flux/schnell/redux', label: 'FLUX.1 [schnell] Redux' },
@@ -286,8 +288,8 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
       { value: 'gemini-3-pro-image', label: 'Gemini 3 Pro Image' },
       { value: 'gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image' },
     ],
-    stability: [
-      { value: 'sd3.5-large', label: 'SD 3.5 Large' },
+    recraft: [
+      { value: 'recraft-inpaint', label: 'Recraft V3 Inpaint' },
     ],
     replicate: [
       { value: 'black-forest-labs/flux-fill-pro', label: 'FLUX.1 Fill [pro]' },

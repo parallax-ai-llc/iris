@@ -208,6 +208,9 @@ export {
   AI_AUDIO_EDITOR_NODE_TYPES,
   isAIEditorNodeType,
   IMAGE_EDIT_FIXED_BILLING_MODELS,
+  RETIRED_IMAGE_PROVIDERS,
+  IMAGE_EDITOR_NODE_DEFAULTS,
+  resolveImageNodeRoute,
   LLM_USAGE_NODE_TYPES,
   LIP_SYNC_MODELS,
   resolveLipSyncModel,
@@ -222,6 +225,7 @@ export {
   nodeBillingParams,
 } from './billing.js';
 export type {
+  ImageNodeRoute,
   BillingModelPrice,
   BillingChatPrice,
   LlmTokenUsage,

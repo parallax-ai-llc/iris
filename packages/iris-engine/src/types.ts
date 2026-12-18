@@ -213,7 +213,6 @@ export type ProviderName =
   | 'luma'
   | 'elevenlabs'
   | 'replicate'
-  | 'stability'
   | 'midjourney'
   | 'pika'
   | 'heygen'

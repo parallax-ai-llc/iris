@@ -1,6 +1,7 @@
 /**
  * Parallax Iris - Recraft Provider Adapter
- * Supports: text-to-image, image-to-image, inpaint, image-upscale, background-remove
+ * Supports: text-to-image, image-to-image, inpaint, outpaint, sky-replace
+ * (replaceBackground), image-enhance, image-upscale, background-remove
  * API Docs: https://www.recraft.ai/docs/api-reference/usage
  */
 
@@ -21,6 +22,23 @@ import {
   CostCalculator,
 } from './response-builder.js';
 import { mediaInputToBuffer } from './media-utils.js';
+import {
+  RecraftImage,
+  binaryRecraftMask,
+  fitRecraftImage,
+  outpaintExpand,
+  outpaintMaxSide,
+  outpaintPlan,
+  recraftPrompt,
+} from './recraft-inputs.js';
+
+/** Raster V3 styles (`realistic_image`, `digital_illustration` and their substyles). */
+function isRecraftV3RasterStyle(style: unknown): style is string {
+  return (
+    typeof style === 'string' &&
+    /^(realistic_image|digital_illustration)(\/[a-z0-9_]+)?$/.test(style)
+  );
+}
 
 export class RecraftAdapter extends BaseProviderAdapter {
   readonly name: ProviderName = 'recraft';
@@ -30,6 +48,9 @@ export class RecraftAdapter extends BaseProviderAdapter {
     'text-to-image',
     'image-to-image',
     'inpaint',
+    'outpaint',
+    'sky-replace',
+    'image-enhance',
     'image-upscale',
     'background-remove',
   ];
@@ -39,7 +60,7 @@ export class RecraftAdapter extends BaseProviderAdapter {
       id: 'recraftv3',
       name: 'Recraft V3',
       provider: 'recraft',
-      capabilities: ['text-to-image', 'image-to-image', 'inpaint'],
+      capabilities: ['text-to-image', 'image-to-image', 'inpaint', 'outpaint', 'sky-replace'],
       inputTypes: ['text', 'image'],
       outputTypes: ['image'],
       constraints: {
@@ -62,6 +83,46 @@ export class RecraftAdapter extends BaseProviderAdapter {
         currency: 'USD',
       },
       defaultParameters: { style: 'realistic_image' },
+    },
+    {
+      id: 'recraft-inpaint',
+      name: 'Recraft Inpaint',
+      provider: 'recraft',
+      capabilities: ['inpaint'],
+      inputTypes: ['text', 'image'],
+      outputTypes: ['image'],
+      constraints: { maxImageSize: 4096, supportedFormats: ['png', 'jpeg', 'webp'] },
+      pricing: { unit: 'image', inputCost: 0, outputCost: 0.04, currency: 'USD' },
+    },
+    {
+      id: 'recraft-outpaint',
+      name: 'Recraft Outpaint',
+      provider: 'recraft',
+      capabilities: ['outpaint'],
+      inputTypes: ['text', 'image'],
+      outputTypes: ['image'],
+      constraints: { maxImageSize: 4096, supportedFormats: ['png', 'jpeg', 'webp'] },
+      pricing: { unit: 'image', inputCost: 0, outputCost: 0.04, currency: 'USD' },
+    },
+    {
+      id: 'recraft-replace-background',
+      name: 'Recraft Replace Background',
+      provider: 'recraft',
+      capabilities: ['sky-replace'],
+      inputTypes: ['text', 'image'],
+      outputTypes: ['image'],
+      constraints: { maxImageSize: 4096, supportedFormats: ['png', 'jpeg', 'webp'] },
+      pricing: { unit: 'image', inputCost: 0, outputCost: 0.04, currency: 'USD' },
+    },
+    {
+      id: 'recraft-enhance',
+      name: 'Recraft Enhance',
+      provider: 'recraft',
+      capabilities: ['image-enhance'],
+      inputTypes: ['image'],
+      outputTypes: ['image'],
+      constraints: { maxImageSize: 4096, supportedFormats: ['png', 'jpeg', 'webp'] },
+      pricing: { unit: 'image', inputCost: 0, outputCost: 0.21, currency: 'USD' },
     },
     {
       id: 'recraftv2',
@@ -179,6 +240,12 @@ export class RecraftAdapter extends BaseProviderAdapter {
           return this.imageToImage(request, startTime);
         case 'inpaint':
           return this.inpaint(request, startTime);
+        case 'outpaint':
+          return this.outpaint(request, startTime);
+        case 'sky-replace':
+          return this.replaceBackground(request, startTime);
+        case 'image-enhance':
+          return this.enhance(request, startTime);
         case 'image-upscale':
           return this.imageUpscale(request, startTime);
         case 'background-remove':
@@ -398,17 +465,18 @@ export class RecraftAdapter extends BaseProviderAdapter {
       .build();
   }
 
+  /**
+   * Inpaint (`POST /images/inpaint`, recraftv3 only, $0.04 per raster image).
+   * The image and mask are fitted to Recraft's limits first
+   * (see recraft-inputs.ts).
+   */
   private async inpaint(
     request: AIRequest,
-    startTime: number
+    startTime: number,
+    capability: 'inpaint' | 'outpaint' = 'inpaint'
   ): Promise<AIResponse> {
-    const {
-      prompt,
-      inputImage,
-      maskImage,
-      negativePrompt,
-      parameters = {},
-    } = request;
+    const { prompt, inputImage, maskImage, negativePrompt, parameters = {} } =
+      request;
 
     const imageValidation = InputValidator.requireImage(
       request,
@@ -420,51 +488,268 @@ export class RecraftAdapter extends BaseProviderAdapter {
     if (!maskImage) {
       return ResponseBuilder.missingInput(
         'mask image',
-        'inpaint',
+        capability,
         this.name,
         request.model,
         startTime
       );
     }
 
-    const { buffer: imageBuffer, mimeType: imageMimeType } =
-      await mediaInputToBuffer(inputImage!);
-    const { buffer: maskBuffer, mimeType: maskMimeType } =
-      await mediaInputToBuffer(maskImage);
-
-    const style = (parameters.style as string) || 'realistic_image';
+    const { buffer: imageBuffer } = await mediaInputToBuffer(inputImage!);
+    const { buffer: maskBuffer } = await mediaInputToBuffer(maskImage);
+    const image = await fitRecraftImage(imageBuffer);
+    const mask = await binaryRecraftMask(maskBuffer, image.width, image.height);
+    if (!mask) {
+      return ResponseBuilder.validationError(
+        'mask',
+        'nothing is painted in the mask',
+        this.name,
+        request.model,
+        startTime
+      );
+    }
 
     const formData = new FormData();
-    const imageBlob = new Blob([imageBuffer as unknown as BlobPart], {
-      type: imageMimeType,
-    });
-    const maskBlob = new Blob([maskBuffer as unknown as BlobPart], {
-      type: maskMimeType,
-    });
-
-    formData.append(
-      'image',
-      imageBlob,
-      `image.${imageMimeType.split('/')[1] || 'png'}`
-    );
+    this.appendImage(formData, 'image', image);
     formData.append(
       'mask',
-      maskBlob,
-      `mask.${maskMimeType.split('/')[1] || 'png'}`
+      new Blob([mask as unknown as BlobPart], { type: 'image/png' }),
+      'mask.png'
     );
-    formData.append('prompt', prompt || 'Fill this region');
-    formData.append('style', style);
-    formData.append('model', 'recraftv3');
+    formData.append(
+      'prompt',
+      recraftPrompt(
+        prompt,
+        capability === 'outpaint'
+          ? 'Extend the image naturally, matching its style and lighting'
+          : 'Fill this region naturally'
+      )
+    );
+    this.appendCommonToolFields(formData, parameters, negativePrompt);
+
+    return this.postImageTool(
+      '/images/inpaint',
+      formData,
+      request,
+      startTime,
+      capability === 'outpaint' ? 'recraft-outpaint' : 'recraft-inpaint',
+      0.04
+    );
+  }
+
+  /**
+   * Outpaint (`POST /images/outpaint`, recraftv3 only, $0.04). Recraft has no
+   * mask for outpaint, so a request that already carries a padded canvas and
+   * a mask of the new area (the desktop app) is sent to inpaint instead.
+   */
+  private async outpaint(
+    request: AIRequest,
+    startTime: number
+  ): Promise<AIResponse> {
+    if (request.maskImage) return this.inpaint(request, startTime, 'outpaint');
+
+    const { prompt, inputImage, negativePrompt, parameters = {} } = request;
+    const imageValidation = InputValidator.requireImage(
+      request,
+      this.name,
+      startTime
+    );
+    if (imageValidation) return imageValidation;
+
+    const plan = outpaintPlan(parameters);
+    const { buffer: imageBuffer } = await mediaInputToBuffer(inputImage!);
+    const image = await fitRecraftImage(imageBuffer, outpaintMaxSide(plan));
+    const expand = outpaintExpand(plan, image.width, image.height);
+    if (expand.left + expand.right + expand.top + expand.bottom === 0) {
+      return ResponseBuilder.validationError(
+        'outpaint',
+        'the image is already at the largest size',
+        this.name,
+        request.model,
+        startTime
+      );
+    }
+
+    const formData = new FormData();
+    this.appendImage(formData, 'image', image);
+    formData.append(
+      'prompt',
+      recraftPrompt(
+        prompt,
+        'Extend the image naturally, matching its style and lighting'
+      )
+    );
+    formData.append('expand_left', String(expand.left));
+    formData.append('expand_right', String(expand.right));
+    formData.append('expand_top', String(expand.top));
+    formData.append('expand_bottom', String(expand.bottom));
+    this.appendCommonToolFields(formData, parameters, negativePrompt);
+
+    return this.postImageTool(
+      '/images/outpaint',
+      formData,
+      request,
+      startTime,
+      'recraft-outpaint',
+      0.04
+    );
+  }
+
+  /**
+   * Sky and background replacement (`POST /images/replaceBackground`,
+   * recraftv3 only, $0.04). Recraft finds the background itself; it has no
+   * separate foreground lighting prompt.
+   */
+  private async replaceBackground(
+    request: AIRequest,
+    startTime: number
+  ): Promise<AIResponse> {
+    const { inputImage, negativePrompt, parameters = {} } = request;
+    const imageValidation = InputValidator.requireImage(
+      request,
+      this.name,
+      startTime
+    );
+    if (imageValidation) return imageValidation;
+
+    const { buffer: imageBuffer } = await mediaInputToBuffer(inputImage!);
+    const image = await fitRecraftImage(imageBuffer);
+
+    const formData = new FormData();
+    this.appendImage(formData, 'image', image);
+    formData.append(
+      'prompt',
+      recraftPrompt(
+        (parameters.backgroundPrompt as string) || request.prompt,
+        'blue sky with white clouds, golden hour lighting'
+      )
+    );
+    this.appendCommonToolFields(formData, parameters, negativePrompt);
+
+    return this.postImageTool(
+      '/images/replaceBackground',
+      formData,
+      request,
+      startTime,
+      'recraft-replace-background',
+      0.04
+    );
+  }
+
+  /**
+   * Auto enhance (`POST /images/enhance`, $0.21). Recraft redraws the image
+   * with V4.1 Pro; `subtle` keeps it closest to the original. Images with a
+   * longest side above 2048 px are downscaled by Recraft first.
+   */
+  private async enhance(
+    request: AIRequest,
+    startTime: number
+  ): Promise<AIResponse> {
+    const { inputImage, parameters = {} } = request;
+    const imageValidation = InputValidator.requireImage(
+      request,
+      this.name,
+      startTime
+    );
+    if (imageValidation) return imageValidation;
+
+    const { buffer: imageBuffer } = await mediaInputToBuffer(inputImage!);
+    const image = await fitRecraftImage(imageBuffer);
+
+    const formData = new FormData();
+    this.appendImage(formData, 'file', image);
+    formData.append(
+      'refinement',
+      parameters.refinement === 'moderate' ? 'moderate' : 'subtle'
+    );
     formData.append('response_format', 'url');
-    formData.append('n', String(parameters.numOutputs || 1));
 
-    if (negativePrompt) formData.append('negative_prompt', negativePrompt);
-
-    const response = await abortableFetch(`${this.baseUrl}/images/inpaint`, {
+    const response = await abortableFetch(`${this.baseUrl}/images/enhance`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.credentials!.apiKey}`,
-      },
+      headers: { Authorization: `Bearer ${this.credentials!.apiKey}` },
+      body: formData,
+    });
+    if (!response.ok) {
+      const errorText = await response.text();
+      return ResponseBuilder.apiError(
+        this.name,
+        response.status,
+        errorText,
+        request.model,
+        startTime
+      );
+    }
+
+    const data = (await response.json()) as {
+      image?: { url?: string; b64_json?: string };
+    };
+    if (!data.image?.url && !data.image?.b64_json) {
+      return ResponseBuilder.emptyResponse(
+        'enhanced image',
+        this.name,
+        request.model,
+        startTime,
+        data
+      );
+    }
+
+    return ResponseBuilder.success()
+      .outputs([
+        OutputBuilder.image({ url: data.image.url, base64: data.image.b64_json }),
+      ])
+      .usage({ units: 1, estimatedCost: 0.21 })
+      .rawResponse(data)
+      .metadata(this.name, 'recraft-enhance', startTime)
+      .build();
+  }
+
+  private appendImage(
+    formData: FormData,
+    field: 'image' | 'file',
+    image: RecraftImage
+  ): void {
+    formData.append(
+      field,
+      new Blob([image.buffer as unknown as BlobPart], { type: image.mimeType }),
+      image.mimeType === 'image/png' ? 'image.png' : 'image.jpg'
+    );
+  }
+
+  /**
+   * Fields shared by inpaint, outpaint and replaceBackground. These tools run
+   * only on recraftv3, whatever model the caller picked for generation.
+   * `style` is sent only when a V3 style was asked for: without it Recraft
+   * keeps the look of the source image.
+   */
+  private appendCommonToolFields(
+    formData: FormData,
+    parameters: Record<string, unknown>,
+    negativePrompt: string | undefined
+  ): void {
+    formData.append('model', 'recraftv3');
+    if (isRecraftV3RasterStyle(parameters.style)) {
+      formData.append('style', parameters.style);
+    }
+    formData.append('n', '1');
+    formData.append('response_format', 'url');
+    formData.append('image_format', 'png');
+    if (negativePrompt?.trim()) {
+      formData.append('negative_prompt', recraftPrompt(negativePrompt, ''));
+    }
+  }
+
+  /** POST a tool that answers `{ data: [{ url }] }`. */
+  private async postImageTool(
+    path: string,
+    formData: FormData,
+    request: AIRequest,
+    startTime: number,
+    reportedModel: string,
+    costPerImage: number
+  ): Promise<AIResponse> {
+    const response = await abortableFetch(`${this.baseUrl}${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.credentials!.apiKey}` },
       body: formData,
     });
 
@@ -480,18 +765,15 @@ export class RecraftAdapter extends BaseProviderAdapter {
     }
 
     const data = (await response.json()) as {
-      data: Array<{ url?: string; b64_json?: string }>;
+      data?: Array<{ url?: string; b64_json?: string }>;
     };
-
     const outputs: GeneratedOutput[] = (data.data || [])
       .filter(item => item.url || item.b64_json)
-      .map(item =>
-        OutputBuilder.image({ url: item.url, base64: item.b64_json })
-      );
+      .map(item => OutputBuilder.image({ url: item.url, base64: item.b64_json }));
 
     if (outputs.length === 0) {
       return ResponseBuilder.emptyResponse(
-        'inpainted image',
+        'edited image',
         this.name,
         request.model,
         startTime,
@@ -499,14 +781,14 @@ export class RecraftAdapter extends BaseProviderAdapter {
       );
     }
 
-    const numImages = (parameters.numOutputs as number) || 1;
-    const estimatedCost = CostCalculator.forImages(0.04, numImages);
-
     return ResponseBuilder.success()
       .outputs(outputs)
-      .usage({ units: numImages, estimatedCost })
+      .usage({
+        units: outputs.length,
+        estimatedCost: CostCalculator.forImages(costPerImage, outputs.length),
+      })
       .rawResponse(data)
-      .metadata(this.name, request.model, startTime)
+      .metadata(this.name, reportedModel, startTime)
       .build();
   }
 

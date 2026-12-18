@@ -39,7 +39,6 @@ export const API_KEY_ENV_MAPPING: Record<string, string> = {
   // Decision model (TypeSafe Jev) — AI_DECISION node
   typesafe: 'TYPESAFE_API_KEY',
   // Image Generation Providers
-  stability: 'STABILITY_API_KEY',
   fal: 'PIKA_API_KEY', // Fal.ai/Pika uses same API key
   byteplus: 'BYTEPLUS_API_KEY', // BytePlus ModelArk (Seedance)
   unifically: 'UNIFICALLY_API_KEY', // Unifically (MAGI-2)

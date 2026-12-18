@@ -20,7 +20,6 @@ const PROVIDER_DURATION_DEFAULTS: Record<string, number[]> = {
   luma: [5],
   runway: [5, 10],
   kling: [5, 10],
-  stability: [4],
   fal: [5],
 };
 
