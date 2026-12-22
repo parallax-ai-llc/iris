@@ -68,6 +68,24 @@ export const GOOGLE_MODELS: ModelInfo[] = [
     },
     defaultParameters: { numOutputs: 1 },
   },
+  // $1.50 / $7.50 per 1M tokens, 64K default max output
+  // (aistudio.google.com/docs/pricing, 2026-12-22).
+  {
+    id: 'gemini-helium',
+    name: 'Gemini Helium',
+    provider: 'google',
+    capabilities: ['text-to-text', 'image-analysis', 'video-analysis'],
+    inputTypes: ['text', 'image', 'video'],
+    outputTypes: ['text'],
+    constraints: { maxTokens: 65536 },
+    pricing: {
+      unit: 'token',
+      inputCost: 1.5 / 1_000_000,
+      outputCost: 7.5 / 1_000_000,
+      currency: 'USD',
+    },
+    defaultParameters: { temperature: 0.7, maxTokens: 32000 },
+  },
   {
     id: 'gemini-3-pro-preview',
     name: 'Gemini 3 Pro',

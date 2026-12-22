@@ -41,9 +41,9 @@ export class AnthropicAdapter extends BaseProviderAdapter {
   readonly capabilities: AICapability[] = ['text-to-text'];
 
   readonly models: ModelInfo[] = [
-    // Current lineup (platform.claude.com models overview, 2026-10-07).
-    // Thinking is adaptive on all three 5.x models and always on for Fable 5.1
-    // and Opus 5.5, so they get a larger default output budget.
+    // Current lineup (platform.claude.com models overview, 2026-12-22).
+    // Thinking is adaptive on every 5.x model and always on for Fable 5.1,
+    // Opus 5.5 / 5.6 and Sonnet 5.6, so they get a larger default output budget.
     {
       id: 'claude-fable-5-1',
       name: 'Claude Fable 5.1',
@@ -61,6 +61,22 @@ export class AnthropicAdapter extends BaseProviderAdapter {
       defaultParameters: { maxTokens: 16000 },
     },
     {
+      id: 'claude-opus-5-6',
+      name: 'Claude Opus 5.6',
+      provider: 'anthropic',
+      capabilities: ['text-to-text'],
+      inputTypes: ['text'],
+      outputTypes: ['text'],
+      constraints: { maxTokens: 128000 },
+      pricing: {
+        unit: 'token',
+        inputCost: 4 / 1_000_000,
+        outputCost: 20 / 1_000_000,
+        currency: 'USD',
+      },
+      defaultParameters: { maxTokens: 16000 },
+    },
+    {
       id: 'claude-opus-5-5',
       name: 'Claude Opus 5.5',
       provider: 'anthropic',
@@ -72,6 +88,22 @@ export class AnthropicAdapter extends BaseProviderAdapter {
         unit: 'token',
         inputCost: 4 / 1_000_000,
         outputCost: 20 / 1_000_000,
+        currency: 'USD',
+      },
+      defaultParameters: { maxTokens: 16000 },
+    },
+    {
+      id: 'claude-sonnet-5-6',
+      name: 'Claude Sonnet 5.6',
+      provider: 'anthropic',
+      capabilities: ['text-to-text'],
+      inputTypes: ['text'],
+      outputTypes: ['text'],
+      constraints: { maxTokens: 128000 },
+      pricing: {
+        unit: 'token',
+        inputCost: 2 / 1_000_000,
+        outputCost: 10 / 1_000_000,
         currency: 'USD',
       },
       defaultParameters: { maxTokens: 16000 },

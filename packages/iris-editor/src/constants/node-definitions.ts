@@ -203,11 +203,14 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
     ],
     anthropic: [
       { value: 'claude-fable-5-1', label: 'Claude Fable 5.1' },
+      { value: 'claude-opus-5-6', label: 'Claude Opus 5.6' },
       { value: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+      { value: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6' },
       { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
       { value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' },
     ],
     google: [
+      { value: 'gemini-helium', label: 'Gemini Helium' },
       { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
       { value: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro (Preview)' },
       { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
