@@ -196,6 +196,19 @@ html[data-iris-editor-theme='light'] {
   --we-backdrop: rgba(10, 10, 12, 0.28);
 }
 
+/* Option lists (components/common/select). The host app may set its own --sm-* on :root. */
+html[data-iris-editor-theme] {
+  --sm-surface: var(--color-iris-bg-panel-solid);
+  --sm-text: var(--color-iris-text-1);
+  --sm-muted: var(--color-iris-text-3);
+  --sm-border: var(--color-iris-line-3);
+  --sm-hover: var(--color-iris-surf-3);
+}
+html[data-iris-editor-theme='dark'] {
+  --sm-surface: #1c1c1f;
+  --sm-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+}
+
 html[data-iris-editor-theme] body {
   background: var(--color-iris-canvas);
   color: var(--color-iris-text-1);

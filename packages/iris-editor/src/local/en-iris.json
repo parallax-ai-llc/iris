@@ -1984,6 +1984,7 @@
     "errorInNodes": "Error in {{count}} node(s)",
     "completedCount": "{{completed}}/{{total}} completed",
     "runningCount": "{{count}} running",
+    "cannotConnect": "These can't be connected",
     "close": "Close"
   },
   "common": {

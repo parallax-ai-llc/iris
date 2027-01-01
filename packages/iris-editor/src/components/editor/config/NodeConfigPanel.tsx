@@ -22,6 +22,7 @@ import {
   Pencil,
   Check,
   Folder,
+  type IconComponent,
 } from '@parallax-ai/icons/react';
 import { StorageLocationPicker } from '../../media/StorageLocationPicker';
 import { useI18n } from '@editor/hooks/usei18n';
@@ -713,10 +714,10 @@ function ConfigTabs({
   outputsCount,
   labels,
 }: ConfigTabsProps) {
-  const tabs: Array<{ id: ConfigTab; label: string; count?: number }> = [
-    { id: 'settings', label: labels.settings },
-    { id: 'inputs', label: labels.inputs, count: inputsCount },
-    { id: 'outputs', label: labels.outputs, count: outputsCount },
+  const tabs: Array<{ id: ConfigTab; label: string; icon: IconComponent; count?: number }> = [
+    { id: 'settings', label: labels.settings, icon: Settings },
+    { id: 'inputs', label: labels.inputs, icon: LogIn, count: inputsCount },
+    { id: 'outputs', label: labels.outputs, icon: LogOut, count: outputsCount },
   ];
 
   return (
@@ -741,7 +742,7 @@ function ConfigTabs({
             onClick={() => onSelect(tab.id)}
             className="inline-flex items-center"
             style={{
-              padding: '10px 14px',
+              padding: '10px 12px',
               gap: 6,
               fontSize: 12.5,
               fontWeight: 500,
@@ -768,6 +769,7 @@ function ConfigTabs({
               }
             }}
           >
+            <tab.icon size={14} aria-hidden="true" />
             <span>{tab.label}</span>
             {tab.count != null && tab.count > 0 && (
               <span

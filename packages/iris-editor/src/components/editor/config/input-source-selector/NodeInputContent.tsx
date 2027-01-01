@@ -1,8 +1,9 @@
 'use client';
 
 import { cn } from '@editor/lib/convert/string';
-import { ChevronDown } from '@parallax-ai/icons/react';
+import { Workflow } from '@parallax-ai/icons/react';
 import { AvailableOutput } from './types';
+import Select from '@editor/components/common/select/Select';
 
 interface NodeInputContentProps {
   availableOutputs: AvailableOutput[];
@@ -28,37 +29,35 @@ export function NodeInputContent({
   return (
     <div className="space-y-2">
       <div className="relative">
-        <select
+        <Workflow
+          size={14}
+          aria-hidden="true"
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-iris-text-3 pointer-events-none"
+        />
+        <Select
           value={currentNodeRef && currentOutputRef ? `${currentNodeRef}:${currentOutputRef}` : ''}
           onChange={(e) => {
             const [selectedNodeId, outputName] = e.target.value.split(':');
             onNodeRefChange(selectedNodeId, outputName);
           }}
           className={cn(
-            'w-full px-3 py-2 text-sm rounded-md appearance-none cursor-pointer',
+            'w-full px-3 py-2 text-sm rounded-md cursor-pointer',
             'bg-iris-fg/5 border border-iris-fg/10',
             'text-iris-fg',
             'focus:outline-none focus:border-iris-tint-400/50',
-            'pr-8'
+            'pl-9'
           )}
         >
-          <option value="" className="bg-iris-tint-800">
-            Select output...
-          </option>
+          <option value="">Select output...</option>
           {availableOutputs.map((output) => (
             <option
               key={`${output.nodeId}:${output.outputName}`}
               value={`${output.nodeId}:${output.outputName}`}
-              className="bg-iris-tint-800"
             >
               {output.nodeName} / {output.outputLabel}
             </option>
           ))}
-        </select>
-        <ChevronDown
-          size={14}
-          className="absolute right-2 top-1/2 -translate-y-1/2 text-iris-text-4 pointer-events-none"
-        />
+        </Select>
       </div>
 
       {/* Variable reference preview */}

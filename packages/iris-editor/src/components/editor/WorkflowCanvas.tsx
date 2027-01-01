@@ -15,10 +15,14 @@ import {
   Panel,
   BackgroundVariant,
   ConnectionLineType,
+  type OnConnectEnd,
+  type OnConnectStart,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useIrisEditorStore, type IrisNodeData } from '@editor/store/iris-editor';
+import { useIrisEditorStore, useIrisEditorStoreApi, type IrisNodeData } from '@editor/store/iris-editor';
 import { toast } from 'sonner';
+import { resolvePorts } from 'iris-nodes';
+import { isRefusedConnection, isRefusedNode, type ConnectEnd } from '@editor/utils/refused-connection';
 import { cn } from '@editor/lib/convert/string';
 import { IrisNode } from './nodes/IrisNode';
 import { ConfirmModal } from '../common/ConfirmModal';
@@ -92,6 +96,7 @@ let lastCopiedFragment: unknown = null;
 // Inner canvas component (needs ReactFlowProvider context)
 function CanvasInner({ chrome }: WorkflowCanvasProps) {
   const { t } = useI18n();
+  const storeApi = useIrisEditorStoreApi();
   const [tool, setTool] = useState<'select' | 'hand'>('select');
   const [snap, setSnap] = useState(true);
   const { hostHandlesHistoryKeys, isKeyboardActive, clipboard } = useSeams();
@@ -247,6 +252,86 @@ function CanvasInner({ chrome }: WorkflowCanvasProps) {
     [checkConnection]
   );
 
+  // One toast at a time: repeated attempts reuse the same id.
+  const notifyRefused = useCallback(() => {
+    toast.warning(t('iris.canvas.cannotConnect'), { id: 'iris-cannot-connect', duration: 2000 });
+  }, [t]);
+
+  // Labels take drops only while a connection is being dragged (IrisNode).
+  const handleConnectStart = useCallback(() => {
+    reactFlowWrapper.current?.setAttribute('data-connecting', '');
+  }, []);
+
+  // A refused drop changes nothing on the canvas, so say why nothing happened.
+  const handleConnectEnd = useCallback<OnConnectEnd>(
+    (event, { fromHandle, toHandle }) => {
+      reactFlowWrapper.current?.removeAttribute('data-connecting');
+      if (!fromHandle) return;
+      if (toHandle) {
+        if (isRefusedConnection(fromHandle, toHandle, checkConnection)) notifyRefused();
+        return;
+      }
+      const point = 'changedTouches' in event ? event.changedTouches[0] : event;
+      if (!point) return;
+      const nodeId = document
+        .elementFromPoint(point.clientX, point.clientY)
+        ?.closest('.react-flow__node')
+        ?.getAttribute('data-id');
+      const node = nodeId ? storeApi.getState().doc.nodes.find((n) => n.id === nodeId) : undefined;
+      const ports = node && resolvePorts(node);
+      if (node && ports && isRefusedNode(fromHandle, node.id, ports, checkConnection)) notifyRefused();
+    },
+    [checkConnection, notifyRefused, storeApi]
+  );
+
+  // Click one handle, then another: React Flow does not report the second one.
+  const clickStart = useRef<ConnectEnd | null>(null);
+  const handleClickConnectStart = useCallback<OnConnectStart>((_event, { nodeId, handleId, handleType }) => {
+    clickStart.current = nodeId && handleType ? { nodeId, id: handleId, type: handleType } : null;
+  }, []);
+  const handleClickConnectEnd = useCallback<OnConnectEnd>(
+    (event) => {
+      const from = clickStart.current;
+      clickStart.current = null;
+      const handle = (event.target as Element | null)?.closest('.react-flow__handle');
+      const nodeId = handle?.getAttribute('data-nodeid');
+      if (!from || !handle || !nodeId) return;
+      const to: ConnectEnd = {
+        nodeId,
+        id: handle.getAttribute('data-handleid'),
+        type: handle.classList.contains('source') ? 'source' : 'target',
+      };
+      if (isRefusedConnection(from, to, checkConnection)) notifyRefused();
+    },
+    [checkConnection, notifyRefused]
+  );
+
+  // Wheel button: show the grabbing hand on press, over nodes too, without a
+  // React render, and keep the browser's auto-scroll from taking the press.
+  useEffect(() => {
+    const el = reactFlowWrapper.current;
+    if (!el) return;
+    const start = (e: PointerEvent) => {
+      if (e.button === 1) el.setAttribute('data-panning', '');
+    };
+    const stop = () => el.removeAttribute('data-panning');
+    const blockAutoScroll = (e: MouseEvent) => {
+      if (e.button === 1) e.preventDefault();
+    };
+    el.addEventListener('pointerdown', start, true);
+    el.addEventListener('mousedown', blockAutoScroll, true);
+    window.addEventListener('pointerup', stop, true);
+    window.addEventListener('pointercancel', stop, true);
+    window.addEventListener('blur', stop);
+    return () => {
+      el.removeEventListener('pointerdown', start, true);
+      el.removeEventListener('mousedown', blockAutoScroll, true);
+      window.removeEventListener('pointerup', stop, true);
+      window.removeEventListener('pointercancel', stop, true);
+      window.removeEventListener('blur', stop);
+    };
+  }, []);
+
   const handlePaneMouseMove = useCallback(
     (event: React.MouseEvent) => {
       pointerFlowPos.current = screenToFlowPosition({ x: event.clientX, y: event.clientY });
@@ -293,7 +378,7 @@ function CanvasInner({ chrome }: WorkflowCanvasProps) {
     const isEditableTarget = (target: EventTarget | null): boolean => {
       if (!(target instanceof HTMLElement)) return false;
       const tag = target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.getAttribute('role') === 'combobox') return true;
       if (target.isContentEditable) return true;
       return false;
     };
@@ -445,7 +530,7 @@ function CanvasInner({ chrome }: WorkflowCanvasProps) {
       ref={reactFlowWrapper}
       data-history-scope="doc"
       onBlur={() => history.breakMerge()}
-      className="w-full h-full"
+      className="group/canvas w-full h-full data-panning:**:cursor-grabbing!"
       onDrop={handleDrop}
       onDragOver={handleDragOver}
     >
@@ -455,6 +540,10 @@ function CanvasInner({ chrome }: WorkflowCanvasProps) {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={handleConnect}
+        onConnectStart={handleConnectStart}
+        onConnectEnd={handleConnectEnd}
+        onClickConnectStart={handleClickConnectStart}
+        onClickConnectEnd={handleClickConnectEnd}
         isValidConnection={isValidConnection}
         onPaneMouseMove={handlePaneMouseMove}
         onSelectionChange={handleSelectionChange}
@@ -747,7 +836,7 @@ function CanvasToolbar({
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.getAttribute('role') === 'combobox' || el.isContentEditable)) return;
       const k = e.key.toLowerCase();
       if (k === 'v') onTool('select');
       else if (k === 'h') onTool('hand');

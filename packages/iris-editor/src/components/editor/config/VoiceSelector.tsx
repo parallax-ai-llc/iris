@@ -2,8 +2,9 @@
 
 import { useMemo } from 'react';
 import { cn } from '@editor/lib/convert/string';
-import { ChevronDown, Volume as Volume2 } from '@parallax-ai/icons/react';
+import { Volume as Volume2 } from '@parallax-ai/icons/react';
 import { getVoicesForProvider } from '../../../constants/node-definitions';
+import Select from '@editor/components/common/select/Select';
 
 interface VoiceSelectorProps {
   provider: string | undefined;
@@ -34,32 +35,33 @@ export function VoiceSelector({ provider, value, onChange }: VoiceSelectorProps)
 
   return (
     <div>
-      <label className="block text-xs text-iris-fg/50 mb-1 flex items-center gap-1">
-        <Volume2 size={12} />
+      <label className="block text-xs text-iris-fg/50 mb-1">
         Voice
       </label>
       <div className="relative">
-        <select
+        <Volume2
+          size={14}
+          aria-hidden="true"
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-iris-text-3 pointer-events-none"
+        />
+        <Select
+          aria-label="Voice"
           value={currentVoice}
           onChange={(e) => onChange(e.target.value)}
           className={cn(
-            'w-full px-3 py-2 text-sm rounded-md appearance-none cursor-pointer',
+            'w-full px-3 py-2 text-sm rounded-md cursor-pointer',
             'bg-iris-fg/5 border border-iris-fg/10',
             'text-iris-fg',
             'focus:outline-none focus:border-iris-tint-400/50',
-            'pr-8'
+            'pl-9'
           )}
         >
           {voices.map((voice) => (
-            <option key={voice.value} value={voice.value} className="bg-iris-tint-800">
+            <option key={voice.value} value={voice.value}>
               {voice.label}
             </option>
           ))}
-        </select>
-        <ChevronDown
-          size={14}
-          className="absolute right-2 top-1/2 -translate-y-1/2 text-iris-text-4 pointer-events-none"
-        />
+        </Select>
       </div>
       {selectedVoice?.description && (
         <p className="text-[10px] text-iris-text-4 mt-1">{selectedVoice.description}</p>

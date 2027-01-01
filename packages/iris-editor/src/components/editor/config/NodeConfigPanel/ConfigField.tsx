@@ -2,9 +2,10 @@
 
 import { cn } from '@editor/lib/convert/string';
 import { ConfigFieldDefinition } from '../../../../constants/node-definitions';
-import { ChevronDown } from '@parallax-ai/icons/react';
 import { HeadersEditor } from './HeadersEditor';
 import { NodeMultiSelectField } from './NodeMultiSelectField';
+import Select from '@editor/components/common/select/Select';
+import { fieldIconFor, optionIconsFor } from './selectIcons';
 
 export function ConfigField({
   field,
@@ -15,6 +16,9 @@ export function ConfigField({
   value: unknown;
   onChange: (value: unknown) => void;
 }) {
+  const optionIcons = optionIconsFor(field);
+  const FieldIcon = fieldIconFor(field);
+
   switch (field.type) {
     case 'text':
       return (
@@ -86,30 +90,36 @@ export function ConfigField({
         <div>
           <label className="block text-xs text-iris-fg/50 mb-1">{field.label}</label>
           <div className="relative">
-            <select
+            {!optionIcons && (
+              <FieldIcon
+                size={14}
+                aria-hidden="true"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-iris-text-3 pointer-events-none"
+              />
+            )}
+            <Select
+              aria-label={field.label}
               value={String(value ?? field.defaultValue ?? '')}
               onChange={(e) => onChange(e.target.value)}
               className={cn(
-                'w-full px-3 py-2 text-sm rounded-md appearance-none cursor-pointer',
+                'w-full px-3 py-2 text-sm rounded-md cursor-pointer',
                 'bg-iris-fg/5 border border-iris-fg/10',
                 'text-iris-fg',
                 'focus:outline-none focus:border-iris-tint-400/50',
-                'pr-8'
+                !optionIcons && 'pl-9'
               )}
             >
-              <option value="" className="bg-iris-tint-800">
-                Select...
-              </option>
-              {field.options?.map((opt) => (
-                <option key={opt.value} value={opt.value} className="bg-iris-tint-800">
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              size={14}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-iris-text-4 pointer-events-none"
-            />
+              <option value="">Select...</option>
+              {field.options?.map((opt) => {
+                const OptionIcon = optionIcons?.[opt.value];
+                return (
+                  <option key={opt.value} value={opt.value}>
+                    {OptionIcon && <OptionIcon aria-hidden="true" />}
+                    {opt.label}
+                  </option>
+                );
+              })}
+            </Select>
           </div>
         </div>
       );

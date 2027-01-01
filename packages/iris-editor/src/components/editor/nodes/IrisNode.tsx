@@ -68,6 +68,14 @@ function mediaUrlFromOutput(output: unknown, portName: string): string | null {
   return `data:image/png;base64,${raw}`;
 }
 
+/**
+ * While a connection is being dragged, a handle also takes drops on its label:
+ * an invisible copy of the label text (`data-hit`) belongs to the handle element.
+ * The canvas sets `data-connecting`; otherwise labels still select and drag the node.
+ */
+const LABEL_DROP_AREA =
+  "before:hidden group-data-connecting/canvas:before:block before:absolute before:top-1/2 before:-translate-y-1/2 before:content-[attr(data-hit)] before:whitespace-nowrap before:text-[11px] before:leading-6 before:text-transparent";
+
 // Main IrisNode component
 export type IrisFlowNode = Node<IrisNodeData, 'irisNode'>;
 export const IrisNode = memo(function IrisNode({ id, data, selected }: NodeProps<IrisFlowNode>) {
@@ -393,7 +401,8 @@ export const IrisNode = memo(function IrisNode({ id, data, selected }: NodeProps
                   type="target"
                   position={Position.Left}
                   id={input.name}
-                  className="!border-2"
+                  data-hit={input.required ? `${input.label} *` : input.label}
+                  className={cn('!border-2', LABEL_DROP_AREA, 'before:left-0 before:pl-[15px] before:pr-2.5')}
                   style={{
                     width: 10,
                     height: 10,
@@ -404,20 +413,22 @@ export const IrisNode = memo(function IrisNode({ id, data, selected }: NodeProps
                     transition: 'box-shadow 0.18s',
                   }}
                 />
-                <span style={{ position: 'relative', top: 4 }}>{input.label}</span>
-                {input.required && (
-                  <span
-                    style={{
-                      fontSize: 11,
-                      color:
-                        isInputConnected(input.name) || isInputConfigured(input.name)
-                          ? 'var(--color-iris-ok)'
-                          : 'var(--color-iris-err)',
-                    }}
-                  >
-                    *
-                  </span>
-                )}
+                <span className="group-data-connecting/canvas:pointer-events-none" style={{ position: 'relative', top: 4 }}>
+                  {input.label}
+                  {input.required && (
+                    <span
+                      style={{
+                        marginLeft: 2,
+                        color:
+                          isInputConnected(input.name) || isInputConfigured(input.name)
+                            ? 'var(--color-iris-ok)'
+                            : 'var(--color-iris-err)',
+                      }}
+                    >
+                      *
+                    </span>
+                  )}
+                </span>
               </div>
             ))}
           </div>
@@ -647,7 +658,8 @@ export const IrisNode = memo(function IrisNode({ id, data, selected }: NodeProps
                         type="source"
                         position={Position.Right}
                         id={output.name}
-                        className="!border-2"
+                        data-hit={outputLabel}
+                        className={cn('!border-2', LABEL_DROP_AREA, 'before:right-0 before:pr-4 before:pl-2.5')}
                         style={{
                           width: 10,
                           height: 10,

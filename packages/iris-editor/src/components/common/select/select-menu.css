@@ -1,0 +1,111 @@
+/* 정본은 packages/select-menu 다. 공개 저장소로 나가는 이 패키지는 비공개 패키지를 의존할 수 없어 복사해 둔다. 색 기본값만 에디터 토큰으로 바꿨다. */
+/*
+ * select-menu: 브라우저 기본 select 대신 쓰는 목록 고르기.
+ * 앱 Tailwind 유틸리티가 이기도록 base 층에 둔다(트리거 모양은 사용처 className 이 정한다).
+ * 색은 앱이 변수로 덮는다: --sm-surface(목록 바탕) --sm-text --sm-muted --sm-border --sm-hover --sm-accent --sm-shadow
+ */
+@layer base {
+  .sm-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .sm-trigger:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+  .sm-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* <option> 안에 넣은 아이콘. 글자와 한 줄에 두고 말줄임은 그대로 둔다. */
+  .sm-value svg,
+  .sm-option-label svg {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-inline-end: 8px;
+    vertical-align: -3px;
+  }
+  .sm-chevron {
+    flex: none;
+    opacity: 0.6;
+    transition: transform 120ms ease;
+  }
+  .sm-trigger[data-open] .sm-chevron {
+    transform: rotate(180deg);
+  }
+
+  .sm-list {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    z-index: 2147483000;
+    box-sizing: border-box;
+    min-width: 8rem;
+    width: max-content;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 4px;
+    border: 1px solid var(--sm-border, var(--color-iris-line-3, rgba(0, 0, 0, 0.1)));
+    border-radius: 10px;
+    background: var(--sm-surface, var(--color-iris-bg-panel-solid, #fff));
+    color: var(--sm-text, var(--color-iris-text-1, #1c1c1e));
+    box-shadow: var(--sm-shadow, 0 10px 30px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06));
+    font-size: 13.5px;
+    line-height: 1.35;
+  }
+  .sm-list:not([data-open]) {
+    display: none;
+  }
+  .sm-group {
+    padding: 8px 10px 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--sm-muted, var(--color-iris-text-3, rgba(0, 0, 0, 0.5)));
+    white-space: nowrap;
+  }
+  .sm-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .sm-option[data-active] {
+    background: var(--sm-hover, var(--color-iris-surf-3, rgba(0, 0, 0, 0.06)));
+  }
+  .sm-option[aria-selected='true'] {
+    font-weight: 600;
+  }
+  .sm-option[aria-disabled='true'] {
+    cursor: default;
+    opacity: 0.45;
+  }
+  .sm-option-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sm-check {
+    flex: none;
+    color: var(--sm-accent, currentColor);
+  }
+}

@@ -6,6 +6,7 @@ import { irisApiClient, ScheduleInfo, CronPreset } from '@editor/lib/apis/iris-a
 import { toast } from 'sonner';
 import { useI18n } from '@editor/hooks/usei18n';
 import { Clock, Calendar, Globe, ChevronDown, LoaderCircle as Loader2, Check } from '@parallax-ai/icons/react';
+import Select from '@editor/components/common/select/Select';
 
 const DEFAULT_TIMEZONES = [
   'UTC',
@@ -237,26 +238,27 @@ export function ScheduleNodeSettings({ workflowId }: { workflowId: string }) {
 
       {/* Timezone Selector */}
       <div className="p-3 bg-iris-fg/5 rounded-lg border border-iris-fg/10">
-        <label className="text-iris-fg/70 text-xs flex items-center gap-1 mb-2">
-          <Globe size={12} />
+        <label className="text-iris-fg/70 text-xs block mb-2">
           {t('iris.schedule.timezone') || 'Timezone'}
         </label>
         <div className="relative">
-          <select
+          <Globe
+            size={14}
+            aria-hidden="true"
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-iris-text-3 pointer-events-none"
+          />
+          <Select
+            aria-label={t('iris.schedule.timezone') || 'Timezone'}
             value={selectedTimezone}
             onChange={(e) => handleTimezoneChange(e.target.value)}
-            className="w-full bg-iris-fg/10 border border-iris-fg/10 rounded px-2 py-1.5 text-xs text-iris-fg focus:outline-none focus:border-iris-tint-400 appearance-none pr-6"
+            className="w-full cursor-pointer bg-iris-fg/10 border border-iris-fg/10 rounded-md pl-9 pr-3 py-2 text-xs text-iris-fg focus:outline-none focus:border-iris-tint-400"
           >
             {timezones.map((tz) => (
-              <option key={tz} value={tz} className="bg-iris-tint-800">
+              <option key={tz} value={tz}>
                 {tz}
               </option>
             ))}
-          </select>
-          <ChevronDown
-            size={12}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-iris-text-4 pointer-events-none"
-          />
+          </Select>
         </div>
       </div>
 
