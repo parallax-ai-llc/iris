@@ -136,7 +136,10 @@ export class WorkflowEngine extends EventEmitter {
     //    v2 document rules (or run the caller's document snapshot).
     const stored = await this.loadWorkflow(workflowId);
 
-    if (!stored) {
+    // Nodes run as the workflow's owner (credits, assets), so a run may only be
+    // started by that owner. This also covers UTIL_SUB_WORKFLOW, whose target
+    // id is a plain node setting; someone else's workflow reads as missing.
+    if (!stored || stored.userId !== userId) {
       throw new WorkflowNotFoundError(workflowId);
     }
     const { workflow, docHash, graphWarnings } = this.prepareWorkflow(
