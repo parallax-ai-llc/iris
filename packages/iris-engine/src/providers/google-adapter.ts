@@ -382,9 +382,10 @@ export class GoogleAdapter extends BaseProviderAdapter {
       responseModalities: ['TEXT', 'IMAGE'],
     };
 
-    if (parameters.aspectRatio) {
+    if (parameters.aspectRatio || parameters.imageSize) {
       generationConfig.imageConfig = {
-        aspectRatio: parameters.aspectRatio,
+        ...(Boolean(parameters.aspectRatio) && { aspectRatio: parameters.aspectRatio }),
+        ...(Boolean(parameters.imageSize) && { imageSize: parameters.imageSize }),
       };
     }
 
@@ -459,28 +460,30 @@ export class GoogleAdapter extends BaseProviderAdapter {
 
   /**
    * Edit image using Gemini models (image-to-image)
-   * Uses generateContent API with input image and text prompt
+   * Uses generateContent API with one or more input images and a text prompt.
+   * Images are sent in order (inputImage, then inputImages), so the prompt can
+   * address them as "Image 1", "Image 2".
    */
   private async geminiImageEdit(
     request: AIRequest,
     startTime: number
   ): Promise<AIResponse> {
-    const { prompt, inputImage, parameters = {} } = request;
+    const { prompt, inputImage, inputImages = [], parameters = {} } = request;
     const model = request.model || 'gemini-3-pro-image';
 
-    const inputImageData = await mediaInputToBase64(inputImage!);
+    const images = await Promise.all(
+      [...(inputImage ? [inputImage] : []), ...inputImages].map(image =>
+        mediaInputToBase64(image)
+      )
+    );
 
-    // Build parts array: image first, then text prompt
+    // Build parts array: images first, then text prompt
     const parts: Array<{
       text?: string;
       inlineData?: { mimeType: string; data: string };
-    }> = [];
-    parts.push({
-      inlineData: {
-        mimeType: inputImageData.mimeType,
-        data: inputImageData.base64,
-      },
-    });
+    }> = images.map(image => ({
+      inlineData: { mimeType: image.mimeType, data: image.base64 },
+    }));
     parts.push({ text: prompt || 'Edit this image to improve it.' });
 
     // Build generationConfig with optional imageConfig for aspectRatio
@@ -488,9 +491,10 @@ export class GoogleAdapter extends BaseProviderAdapter {
       responseModalities: ['TEXT', 'IMAGE'],
     };
 
-    if (parameters.aspectRatio) {
+    if (parameters.aspectRatio || parameters.imageSize) {
       generationConfig.imageConfig = {
-        aspectRatio: parameters.aspectRatio,
+        ...(Boolean(parameters.aspectRatio) && { aspectRatio: parameters.aspectRatio }),
+        ...(Boolean(parameters.imageSize) && { imageSize: parameters.imageSize }),
       };
     }
 

@@ -173,7 +173,7 @@ export const PROVIDER_OPTIONS = [
   { value: 'kling', label: 'Kling AI' },
   { value: 'fal', label: 'Fal.ai' },
   { value: 'unifically', label: 'Unifically' },
-  { value: 'vivix', label: 'Vivix' },
+  // Vivix (W1.2) is hidden for now; its adapter stays in iris-engine.
   { value: 'replicate', label: 'Replicate' },
   { value: 'elevenlabs', label: 'ElevenLabs' },
   { value: 'suno', label: 'Suno AI' },
@@ -319,11 +319,6 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
     unifically: [
       { value: 'magi-2', label: 'MAGI-2' },
     ],
-    vivix: [
-      { value: 'vivix-w1.2-720p', label: 'Vivix W1.2 720p' },
-      { value: 'vivix-w1.2-1080p', label: 'Vivix W1.2 1080p' },
-      { value: 'vivix-w1.2-1440p', label: 'Vivix W1.2 2K' },
-    ],
   },
   'image-to-video': {
     google: [
@@ -339,11 +334,6 @@ export const MODEL_OPTIONS: Record<string, Record<string, Array<{ value: string;
     ],
     unifically: [
       { value: 'magi-2', label: 'MAGI-2' },
-    ],
-    vivix: [
-      { value: 'vivix-w1.2-720p', label: 'Vivix W1.2 720p' },
-      { value: 'vivix-w1.2-1080p', label: 'Vivix W1.2 1080p' },
-      { value: 'vivix-w1.2-1440p', label: 'Vivix W1.2 2K' },
     ],
   },
   'text-to-speech': {
